@@ -51,6 +51,18 @@ export function utcDateLabel(dateVal: string | Date): string {
 }
 
 /**
+ * Rótulo PT-BR para a faixa etária que a Meta devolve como "Unknown" no breakdown de idade
+ * (`age,gender`) — não é dado nosso ausente, é a própria Meta sinalizando que não conseguiu
+ * classificar a idade daquele grupo de impressões (comum em certos placements — Audience
+ * Network, Reels, Messenger — ou quando o volume é pequeno demais pra Meta expor com
+ * privacidade). Mesmo tratamento já dado ao gênero "unknown" → "Não informado"; aqui o valor
+ * chega capitalizado ("Unknown"), por isso a checagem é case-insensitive.
+ */
+export function ageBucketLabel(age: string): string {
+  return age.trim().toLowerCase() === 'unknown' ? 'Não informado' : age;
+}
+
+/**
  * Rótulo de exibição por código de rede (public.ad_networks.code). Fonte única — antes
  * `dashboard/page.tsx` e `agentNotificador.ts` mantinham cópias próprias deste mapa, e
  * `CommandCenterView.tsx` nem usava um mapa: tinha um ternário binário

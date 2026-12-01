@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { adminFetch } from '@/lib/auth/adminFetch';
-import { formatCurrency, formatNumber, cn } from '@/lib/marketing-utils';
+import { formatCurrency, formatNumber, cn, ageBucketLabel } from '@/lib/marketing-utils';
 
 /**
  * Aba "Segmentação" do dashboard de campanhas.
@@ -210,7 +210,7 @@ function AgeGenderHeatmap({ data, isDark, cardBase, tx, txMuted }: { data: Segme
             <tbody>
               {data.ages.map(age => (
                 <tr key={age}>
-                  <td className={cn('text-sm font-bold pr-2 whitespace-nowrap', tx)}>{age}</td>
+                  <td className={cn('text-sm font-bold pr-2 whitespace-nowrap', tx)}>{ageBucketLabel(age)}</td>
                   {data.genders.map(g => {
                     const c = cellFor(age, g);
                     const t = tone(c?.cpl ?? null);

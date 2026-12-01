@@ -1,3 +1,25 @@
+> **Atualizado em:** 2026-12-01 — Aba "SEGMENTAÇÃO": faixa etária "Unknown" aparecia crua em
+> inglês no heatmap Idade × gênero (print real do usuário, produção/VPS). **Não é bug de dado
+> nosso** — é a própria Meta sinalizando que não conseguiu classificar a idade daquele grupo de
+> impressões (comum em certos placements — Audience Network, Reels, Messenger —, ou quando o
+> volume é pequeno demais pra Meta expor com privacidade). A Meta devolve esse valor
+> capitalizado (`"Unknown"`), diferente do gênero (`"unknown"` minúsculo) — por isso só o
+> gênero já tinha tradução pra "Não informado" (`GENDER_LABEL`); a idade nunca teve.
+> **Corrigido:** nova `ageBucketLabel()` em `marketing-utils.ts` (case-insensitive, mesmo
+> tratamento já dado ao gênero) aplicada na linha "Faixa" do heatmap
+> (`SegmentationView.tsx`); narrativa de fatos da IA (`segmentationInsightsService.ts`) também
+> ajustada — se essa faixa virar o melhor/pior CPL ou a maior concentração de investimento, o
+> texto agora diz "faixa etária não informada" em vez de misturar o literal em inglês no meio
+> da frase em português (+ `unknown: 'gênero não informado'` adicionado ao mapa de gênero
+> daquele arquivo, defensivo — a chave `unknown` já batia certo antes). Pura correção de
+> exibição, sem migração de banco. `npx tsc --noEmit`: zero erros novos.
+>
+> **Achado relacionado, NÃO corrigido por estar fora do escopo pedido:**
+> `segmentSuggestionService.ts` (ferramenta "Sugestão de Segmento" por IA) lê a mesma tabela
+> `InsightBreakdown` e separa idade/gênero da mesma forma, sem a tradução — se essa faixa
+> "Unknown" algum dia tiver desempenho bom o suficiente pra ser recomendada como público-alvo,
+> apareceria crua ali também. Registrado como pendência, não atacado nesta rodada.
+
 > **Atualizado em:** 2026-11-27 (continuação 4) — Aba "ANÁLISE DE DADOS": expand/collapse por
 > campanha em Volume (Gasto × Cliques), Eficiência (CTR % × CPC) e Funil por Estágio (os 3
 > ainda sem isso); "CPL Timeline" já tinha desde uma sessão anterior. "Distribuição por

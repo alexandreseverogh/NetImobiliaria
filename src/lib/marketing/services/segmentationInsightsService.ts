@@ -44,7 +44,13 @@ const brl = (n: number) =>
   n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const num1 = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-const AGE_GENDER_LABEL: Record<string, string> = { male: 'homens', female: 'mulheres' };
+const AGE_GENDER_LABEL: Record<string, string> = { male: 'homens', female: 'mulheres', unknown: 'gênero não informado' };
+
+// A Meta retorna "Unknown" (capitalizado, diferente do "unknown" minúsculo do gênero) para
+// faixa etária quando não consegue classificar o público daquele grupo de impressões — não é
+// dado nosso ausente. Evita a narrativa misturar o literal em inglês no meio do texto em PT-BR.
+const ageLabel = (age: string) =>
+  age.trim().toLowerCase() === 'unknown' ? 'faixa etária não informada' : `${age} anos`;
 
 async function loadBreakdownRows(scope: Scope) {
   let campaignIds: string[] | null = null;
@@ -110,7 +116,7 @@ export async function buildSegmentationFacts(scope: Scope): Promise<{ days: numb
   if (comparable.length >= 2) {
     const best = comparable.reduce((a, b) => (b.cpl! < a.cpl! ? b : a));
     const worst = comparable.reduce((a, b) => (b.cpl! > a.cpl! ? b : a));
-    const label = (c: typeof best) => `${c.age} anos (${AGE_GENDER_LABEL[c.gender] ?? c.gender})`;
+    const label = (c: typeof best) => `${ageLabel(c.age)} (${AGE_GENDER_LABEL[c.gender] ?? c.gender})`;
     facts.push({
       kind: 'age_gender', tone: 'good',
       text: `Melhor CPL no público: ${label(best)}, com ${brl(best.cpl!)} por lead (${best.leads} leads).`,
@@ -128,7 +134,7 @@ export async function buildSegmentationFacts(scope: Scope): Promise<{ days: numb
     if (share >= 0.4) {
       facts.push({
         kind: 'age_gender', tone: 'info',
-        text: `Concentração: ${topSpend.age} anos (${AGE_GENDER_LABEL[topSpend.gender] ?? topSpend.gender}) recebe ${pct(share)} do investimento em público.`,
+        text: `Concentração: ${ageLabel(topSpend.age)} (${AGE_GENDER_LABEL[topSpend.gender] ?? topSpend.gender}) recebe ${pct(share)} do investimento em público.`,
       });
     }
   }
