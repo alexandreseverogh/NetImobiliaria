@@ -63,6 +63,15 @@ export function ageBucketLabel(age: string): string {
 }
 
 /**
+ * Mesmo tratamento para a quebra por região: a Meta devolve "Unknown" quando não consegue
+ * atribuir a impressão a uma região. A chave original é preservada para comparação; só o
+ * rótulo exibido é traduzido.
+ */
+export function regionLabel(region: string): string {
+  return region.trim().toLowerCase() === 'unknown' ? 'Não informado' : region;
+}
+
+/**
  * Rótulo de exibição por código de rede (public.ad_networks.code). Fonte única — antes
  * `dashboard/page.tsx` e `agentNotificador.ts` mantinham cópias próprias deste mapa, e
  * `CommandCenterView.tsx` nem usava um mapa: tinha um ternário binário

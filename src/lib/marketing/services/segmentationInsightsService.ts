@@ -49,6 +49,10 @@ const AGE_GENDER_LABEL: Record<string, string> = { male: 'homens', female: 'mulh
 // A Meta retorna "Unknown" (capitalizado, diferente do "unknown" minúsculo do gênero) para
 // faixa etária quando não consegue classificar o público daquele grupo de impressões — não é
 // dado nosso ausente. Evita a narrativa misturar o literal em inglês no meio do texto em PT-BR.
+// Mesmo tratamento para região: a Meta envia "Unknown" quando não atribui a impressão a uma região.
+const regionName = (region: string) =>
+  region.trim().toLowerCase() === 'unknown' ? 'região não informada' : region;
+
 const ageLabel = (age: string) =>
   age.trim().toLowerCase() === 'unknown' ? 'faixa etária não informada' : `${age} anos`;
 
@@ -152,7 +156,7 @@ export async function buildSegmentationFacts(scope: Scope): Promise<{ days: numb
       if (spendShare >= 0.05 && spendShare >= 2 * leadShare) {
         facts.push({
           kind: 'region', tone: 'warn',
-          text: `${r.region} recebe ${pct(spendShare)} do investimento mas gera só ${pct(leadShare)} dos leads.`,
+          text: `${regionName(r.region)} recebe ${pct(spendShare)} do investimento mas gera só ${pct(leadShare)} dos leads.`,
         });
       }
     }
@@ -163,7 +167,7 @@ export async function buildSegmentationFacts(scope: Scope): Promise<{ days: numb
     if (best) {
       facts.push({
         kind: 'region', tone: 'good',
-        text: `Região de menor CPL: ${best.region}, com ${brl(best.cpl)} por lead (${best.leads} leads).`,
+        text: `Região de menor CPL: ${regionName(best.region)}, com ${brl(best.cpl)} por lead (${best.leads} leads).`,
       });
     }
   }

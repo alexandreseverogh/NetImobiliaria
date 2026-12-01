@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { adminFetch } from '@/lib/auth/adminFetch';
-import { formatCurrency, formatNumber, cn, ageBucketLabel } from '@/lib/marketing-utils';
+import { formatCurrency, formatNumber, cn, ageBucketLabel, regionLabel } from '@/lib/marketing-utils';
 
 /**
  * Aba "Segmentação" do dashboard de campanhas.
@@ -302,7 +302,7 @@ function RegionBars({
               >
                 <div className="flex items-baseline justify-between gap-3 mb-1.5">
                   <span className={cn('text-sm font-bold truncate', tx)}>
-                    {r.region}
+                    {regionLabel(r.region)}
                     {isBest && <span className="ml-2 text-[9px] font-black uppercase tracking-widest text-gold-premium">menor CPL</span>}
                   </span>
                   <span className={cn('text-[11px] tabular-nums whitespace-nowrap', txMuted)}>
