@@ -123,13 +123,16 @@ export async function POST(request: NextRequest) {
         await client.query('UPDATE users SET password = $1, updated_at = NOW() WHERE id = $2', [hashedPassword, userId]);
       }
     } else {
-      if (!admin_password) {
-        throw new Error('Senha é obrigatória para novos usuários');
-      }
-      const hashedPassword = await bcrypt.hash(admin_password, 10);
+      // Administrador genuinamente novo (nunca existiu): a senha é sempre a padrão de
+      // primeiro acesso ('123456'), ignorando qualquer valor que o frontend mande — o campo
+      // de senha fica desabilitado na tela de cadastro por este mesmo motivo. O flag
+      // require_password_change obriga a troca no primeiro login (fluxo já existente em
+      // /admin/reset-password, disparado pelo próprio /api/admin/auth/login).
+      const DEFAULT_FIRST_ACCESS_PASSWORD = '123456';
+      const hashedPassword = await bcrypt.hash(DEFAULT_FIRST_ACCESS_PASSWORD, 10);
       const userResult = await client.query(`
-        INSERT INTO users (nome, email, username, password, ativo)
-        VALUES ($1, $2, $3, $4, true)
+        INSERT INTO users (nome, email, username, password, ativo, require_password_change)
+        VALUES ($1, $2, $3, $4, true, true)
         RETURNING id
       `, [admin_nome, admin_email, admin_username, hashedPassword]);
       userId = userResult.rows[0].id;

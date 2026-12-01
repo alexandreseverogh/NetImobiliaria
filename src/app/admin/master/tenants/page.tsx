@@ -885,9 +885,23 @@ export default function MasterTenantsPage() {
                       <div className="grid grid-cols-2 gap-4">
                         <input type="text" placeholder="Usuário" value={newTenant.admin_username} onChange={e => setNewTenant({...newTenant, admin_username: e.target.value})}
                           className="w-full px-5 py-4 rounded-xl bg-blue-50/30 border-blue-100 font-bold text-xs" required readOnly={userFound} />
-                        <input type="password" placeholder="Senha" value={newTenant.admin_password} onChange={e => setNewTenant({...newTenant, admin_password: e.target.value})}
-                          className="w-full px-5 py-4 rounded-xl bg-blue-50/30 border-blue-100 font-bold text-xs" required={!userFound} readOnly={userFound} />
+                        <div>
+                          <input
+                            type="text"
+                            placeholder="Senha"
+                            value={userFound ? '' : '123456'}
+                            disabled
+                            readOnly
+                            className="w-full px-5 py-4 rounded-xl bg-gray-100 border-gray-200 font-bold text-xs text-gray-500 cursor-not-allowed"
+                          />
+                        </div>
                       </div>
+                      {!userFound && (
+                        <p className="text-[10px] text-blue-500 font-bold -mt-2">
+                          Senha padrão de primeiro acesso: <span className="font-black">123456</span>.
+                          O administrador será obrigado a trocá-la no primeiro login.
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>

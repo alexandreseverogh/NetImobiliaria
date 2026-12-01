@@ -15,6 +15,15 @@ function LoginContent() {
   const [requires2FA, setRequires2FA] = useState(false)
   const [twoFAMessage, setTwoFAMessage] = useState('')
 
+  // "Esqueci minha senha" — redefinição direta a partir da tela de login (sem token/e-mail)
+  const [showForgotModal, setShowForgotModal] = useState(false)
+  const [forgotUsername, setForgotUsername] = useState('')
+  const [forgotNewPassword, setForgotNewPassword] = useState('')
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState('')
+  const [forgotError, setForgotError] = useState('')
+  const [forgotSuccess, setForgotSuccess] = useState('')
+  const [forgotLoading, setForgotLoading] = useState(false)
+
   // Multi-tenant & Multi-segment logic
   const [requiresTenantSelection, setRequiresTenantSelection] = useState(false)
   const [requiresSegmentSelection, setRequiresSegmentSelection] = useState(false)
@@ -170,6 +179,63 @@ function LoginContent() {
     }
 
     window.location.href = callbackUrl
+  }
+
+  const openForgotModal = () => {
+    setForgotUsername(username)
+    setForgotNewPassword('')
+    setForgotConfirmPassword('')
+    setForgotError('')
+    setForgotSuccess('')
+    setShowForgotModal(true)
+  }
+
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setForgotError('')
+    setForgotSuccess('')
+
+    if (!forgotUsername.trim()) {
+      setForgotError('Informe seu usuário ou e-mail de acesso')
+      return
+    }
+    if (forgotNewPassword.length < 6) {
+      setForgotError('A senha deve ter pelo menos 6 caracteres')
+      return
+    }
+    if (forgotNewPassword !== forgotConfirmPassword) {
+      setForgotError('As senhas não coincidem')
+      return
+    }
+
+    setForgotLoading(true)
+    try {
+      const response = await fetch('/api/admin/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: forgotUsername.trim(),
+          newPassword: forgotNewPassword,
+          confirmPassword: forgotConfirmPassword
+        })
+      })
+      const data = await response.json()
+
+      if (response.ok && data.success) {
+        setForgotSuccess(data.message || 'Senha redefinida com sucesso.')
+        setUsername(forgotUsername.trim())
+        setPassword('')
+        setTimeout(() => {
+          setShowForgotModal(false)
+        }, 1800)
+      } else {
+        setForgotError(data.error || 'Erro ao redefinir senha')
+      }
+    } catch (err) {
+      setForgotError('Erro ao conectar com o servidor')
+    } finally {
+      setForgotLoading(false)
+    }
   }
 
 
@@ -340,6 +406,17 @@ function LoginContent() {
                   requires2FA ? 'Confirmar Acesso' : 'Entrar no Sistema'
                 )}
               </button>
+
+              {!requires2FA && (
+                <button
+                  type="button"
+                  onClick={openForgotModal}
+                  className={`w-full text-center text-[10px] font-black uppercase tracking-widest transition-colors ${isCRM ? 'text-gray-400 hover:text-blue-400' : 'text-gray-400 hover:text-blue-600'
+                    }`}
+                >
+                  Esqueci minha senha
+                </button>
+              )}
             </form>
           ) : (
             <div className="animate-in slide-in-from-bottom-4 duration-500 space-y-6 py-2">
@@ -416,6 +493,104 @@ function LoginContent() {
           )}
         </div>
       </div>
+
+      {showForgotModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+          onClick={() => !forgotLoading && setShowForgotModal(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white p-8 shadow-2xl animate-in zoom-in-95 duration-300"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-xl font-black uppercase tracking-tight text-gray-900 mb-1">
+              Redefinir Senha
+            </h3>
+            <p className="text-xs text-gray-500 mb-6">
+              Informe seu usuário e a nova senha de acesso.
+            </p>
+
+            <form onSubmit={handleForgotPassword} className="space-y-4" autoComplete="off">
+              <div>
+                <label className="block text-xs font-black uppercase tracking-widest text-gray-700 mb-1.5">
+                  Usuário ou E-mail
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoComplete="off"
+                  className="w-full px-4 py-3 rounded-xl border border-gray-300 text-gray-900 bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  value={forgotUsername}
+                  onChange={(e) => setForgotUsername(e.target.value)}
+                  disabled={forgotLoading}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-black uppercase tracking-widest text-gray-700 mb-1.5">
+                  Nova Senha
+                </label>
+                <input
+                  type="password"
+                  required
+                  autoComplete="new-password"
+                  className="w-full px-4 py-3 rounded-xl border border-gray-300 text-gray-900 bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  value={forgotNewPassword}
+                  onChange={(e) => setForgotNewPassword(e.target.value)}
+                  disabled={forgotLoading}
+                  placeholder="Mínimo 6 caracteres"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-black uppercase tracking-widest text-gray-700 mb-1.5">
+                  Confirmar Nova Senha
+                </label>
+                <input
+                  type="password"
+                  required
+                  autoComplete="new-password"
+                  className="w-full px-4 py-3 rounded-xl border border-gray-300 text-gray-900 bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  value={forgotConfirmPassword}
+                  onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                  disabled={forgotLoading}
+                />
+              </div>
+
+              {forgotError && (
+                <div className="rounded-xl p-3 text-sm text-center font-medium bg-red-50 border border-red-200 text-red-800">
+                  {forgotError}
+                </div>
+              )}
+              {forgotSuccess && (
+                <div className="rounded-xl p-3 text-sm text-center font-medium bg-green-50 border border-green-200 text-green-800">
+                  {forgotSuccess}
+                </div>
+              )}
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowForgotModal(false)}
+                  disabled={forgotLoading}
+                  className="flex-1 py-3 px-4 rounded-xl text-sm font-black uppercase tracking-widest text-gray-500 border border-gray-200 hover:bg-gray-50 transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={forgotLoading}
+                  className="flex-1 py-3 px-4 rounded-xl text-sm font-black uppercase tracking-widest text-white bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 transition-all shadow-lg disabled:opacity-50"
+                >
+                  {forgotLoading ? (
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mx-auto"></div>
+                  ) : (
+                    'Redefinir'
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

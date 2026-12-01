@@ -25,6 +25,11 @@ dist/
 # sem segredos fica em scripts/deploy.secrets.env.example, esse sim versionado.
 scripts/deploy.secrets.env
 
+# Scripts SQL avulsos pra rodar manualmente na VPS, com dado sensível embutido
+# (ex.: hash bcrypt de senha real) — nunca versionar. Compartilhados com o
+# usuário fora do git (copiados no chat/scratchpad).
+prisma/vps-only-*.sql
+
 # Runtime data
 pids
 *.pid
