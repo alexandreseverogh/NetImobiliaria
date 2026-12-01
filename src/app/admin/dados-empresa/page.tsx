@@ -22,6 +22,7 @@ import {
 import { cn } from '@/lib/marketing-utils';
 import { UpdateGuard } from '@/components/admin/PermissionGuard';
 import { DadosEmpresaHelpButton } from '@/components/admin/dados-empresa/HelpModal';
+import WhatsAppJourneyModal from '@/components/admin/dados-empresa/WhatsAppJourneyModal';
 import { DadosCadastraisSection } from '@/components/admin/dados-empresa/DadosCadastraisSection';
 import { WhatsAppCampanhasSection } from '@/components/admin/dados-empresa/WhatsAppCampanhasSection';
 import { WhatsAppConexaoSection } from '@/components/admin/dados-empresa/WhatsAppConexaoSection';
@@ -546,7 +547,18 @@ export default function DadosEmpresaPage() {
             <h1 className="text-3xl font-black text-gray-900 tracking-tight">Dados da Empresa</h1>
             <p className="text-gray-500 mt-1 text-sm font-medium">{current.hint}</p>
           </div>
-          <DadosEmpresaHelpButton />
+          <div className="flex items-center gap-2">
+            {tab === 'comunicacao' && (
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new Event('abrir-guia-whatsapp'))}
+                className="px-4 py-2.5 rounded-xl border border-gold-premium text-navy-dark font-black text-[10px] uppercase tracking-widest hover:bg-gold-premium/10"
+              >
+                Guia do WhatsApp
+              </button>
+            )}
+            <DadosEmpresaHelpButton />
+          </div>
         </div>
 
         <nav className="sticky top-0 z-10 mb-6 bg-white/90 backdrop-blur rounded-2xl border border-gray-100 shadow-sm p-1.5 flex gap-1 overflow-x-auto">
@@ -575,6 +587,7 @@ export default function DadosEmpresaPage() {
 
           {tab === 'comunicacao' && (
             <>
+              <WhatsAppJourneyModal />
               <WhatsAppCloudSection selected={selectedProvider} setSelected={setSelectedProvider} />
               {selectedProvider === 'evolution' && (
                 <>
