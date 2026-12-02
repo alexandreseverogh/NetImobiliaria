@@ -243,9 +243,11 @@ export function DadosCadastraisSection() {
 
       <div className="space-y-2">
         <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Cores da marca</p>
-        <p className="text-[11px] text-gray-400">
-          Estas cores aparecem na barra lateral e nos cabeçalhos da plataforma quando a sua equipe acessa o painel.
-        </p>
+        <div className="text-[11px] text-gray-500 space-y-1.5 bg-gray-50 border border-gray-100 rounded-xl p-3">
+          <p><span className="font-black text-gray-700">Cor primária:</span> a cor de destaque do painel. Ela colore o item do menu que está selecionado na barra lateral e o texto do menu ao passar o mouse sobre as seções.</p>
+          <p><span className="font-black text-gray-700">Cor secundária:</span> guardada para uso futuro. Hoje ela não muda nenhuma tela do painel.</p>
+          <p>Use cores em formato #RRGGBB, por exemplo #c5a028. Ou escolha clicando no quadrado colorido. As mudanças valem para toda a equipe da empresa depois de salvar.</p>
+        </div>
         <div className="grid md:grid-cols-2 gap-4">
           <ColorField label="Cor primária" value={data.primaryColor} onChange={v => setData(d => ({ ...d, primaryColor: v }))} placeholder="#c5a028" />
           <ColorField label="Cor secundária" value={data.secondaryColor} onChange={v => setData(d => ({ ...d, secondaryColor: v }))} placeholder="#020c1b" />
