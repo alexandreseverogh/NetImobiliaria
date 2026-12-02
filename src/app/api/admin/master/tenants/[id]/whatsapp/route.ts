@@ -3,6 +3,7 @@ import { verifyToken } from '@/lib/auth/jwt';
 import axios from 'axios';
 import pool from '@/lib/database/connection';
 import { getEvolutionStatus } from '@/lib/marketing/services/agentNotificador';
+import { createTenantInstance, resetTenantInstance } from '@/lib/mensageria/evolutionServer';
 
 async function getTenantEvoCfg(id: string) {
   const row = await pool.query(
@@ -29,8 +30,8 @@ export async function GET(
 
   if (!status.connected) {
     const cfg = await getTenantEvoCfg(params.id);
-    if (cfg?.evolution_api_url && cfg?.evolution_api_key) {
-      const instance = cfg.evolution_instance || 'trafegopago';
+    if (cfg?.evolution_api_url && cfg?.evolution_api_key && cfg?.evolution_instance) {
+      const instance = cfg.evolution_instance;
       try {
         const res = await axios.get(
           `${cfg.evolution_api_url}/instance/connect/${instance}`,
@@ -43,7 +44,8 @@ export async function GET(
     }
   }
 
-  return NextResponse.json({ ...status, qrCode });
+  const cfgNow = await getTenantEvoCfg(params.id);
+  return NextResponse.json({ ...status, qrCode, instance: cfgNow?.evolution_instance ?? null });
 }
 
 // POST — refresh_qr: obtém novo QR code
@@ -64,7 +66,10 @@ export async function POST(
     if (!cfg?.evolution_api_url || !cfg?.evolution_api_key) {
       return NextResponse.json({ error: 'Evolution API não configurada para este tenant' }, { status: 400 });
     }
-    const instance = cfg.evolution_instance || 'trafegopago';
+    if (!cfg.evolution_instance) {
+      return NextResponse.json({ error: 'Esta empresa ainda não tem instância. Use "Recriar instância".' }, { status: 400 });
+    }
+    const instance = cfg.evolution_instance;
     try {
       const res = await axios.get(
         `${cfg.evolution_api_url}/instance/connect/${instance}`,
@@ -78,6 +83,17 @@ export async function POST(
         { error: err.response?.data?.message || err.message },
         { status: 500 },
       );
+    }
+  }
+
+  if (action === 'recriar_instancia') {
+    // Remove a instância atual (pelo nome salvo) e cria outra; a empresa precisa escanear o QR de novo.
+    try {
+      await resetTenantInstance(params.id);
+      const created = await createTenantInstance(params.id);
+      return NextResponse.json({ qrCode: created.qrBase64, connected: false, instance: created.instance });
+    } catch (err: any) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
     }
   }
 

@@ -20,9 +20,26 @@ export async function getDefaultEvolutionServer(): Promise<EvolutionServer | nul
   return rows[0] ?? null
 }
 
+/**
+ * Versão do padrão de nome das instâncias. Só é usada para criar instâncias NOVAS.
+ * Empresas que já têm instância usam o nome salvo em tenants.evolution_instance, nunca o recalculado.
+ * Para mudar o padrão no futuro: aumente esta versão e recrie cada empresa pelo Master.
+ */
+export const CURRENT_INSTANCE_SCHEME = 1
+
 /** Nome da instância do tenant: minúsculo, alfanumérico e hífen (regra da Evolution). */
-export function instanceNameForTenant(tenantId: string): string {
-  return `t-${tenantId.replace(/-/g, '').slice(0, 12).toLowerCase()}`
+export function instanceNameForTenant(tenantId: string, scheme: number = CURRENT_INSTANCE_SCHEME): string {
+  const base = tenantId.replace(/-/g, '').slice(0, 12).toLowerCase()
+  return scheme <= 1 ? `t-${base}` : `t${scheme}-${base}`
+}
+
+/** Nome da instância que a empresa realmente usa: o salvo; se não houver, o padrão atual. */
+export async function instanceNameInUse(tenantId: string): Promise<string> {
+  const { rows } = await pool.query(
+    `SELECT evolution_instance FROM public.tenants WHERE id = $1::uuid LIMIT 1`,
+    [tenantId],
+  )
+  return rows[0]?.evolution_instance || instanceNameForTenant(tenantId)
 }
 
 export type CreatedInstance = { instance: string; token: string; qrBase64: string | null }
@@ -55,7 +72,8 @@ export async function resetTenantInstance(tenantId: string): Promise<void> {
   if (!server) server = await getDefaultEvolutionServer()
 
   if (server) {
-    const name = instanceNameForTenant(tenantId)
+    // Usa o nome que a empresa de fato tem (salvo), não o recalculado.
+    const name = await instanceNameInUse(tenantId)
     const headers = { apikey: server.api_key }
     // Ignora erros: a instância pode já não existir no servidor.
     await axios.delete(`${server.api_url}/instance/logout/${name}`, { headers, timeout: 10000 }).catch(() => {})

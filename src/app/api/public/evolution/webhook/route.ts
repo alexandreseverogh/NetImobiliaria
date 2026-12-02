@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import pool from '@/lib/database/connection'
 import { enqueueEvolutionEvent, drainWebhookInbox } from '@/lib/mensageria/webhookInbox'
+import { notifySlack } from '@/lib/marketing/services/agentNotificador'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,8 +30,24 @@ export async function POST(request: NextRequest) {
   let body: any
   try { body = await request.json() } catch { return NextResponse.json({ ok: false }, { status: 400 }) }
 
-  // Eventos que não são de mensagem/contato (connection.update, qr.updated...) são ignorados.
   const event: string = body?.event || ''
+
+  // Queda da conexão do WhatsApp: avisa a empresa pelo Slack, para ela não ficar sem atendimento sem saber.
+  if (event.toLowerCase().includes('connection') && String(body?.data?.state ?? '').toLowerCase() === 'close') {
+    const { rows: connRows } = await pool.query(
+      `SELECT id, name FROM public.tenants WHERE evolution_webhook_secret = $1 AND status = 'active' LIMIT 1`,
+      [token],
+    )
+    if (connRows[0]) {
+      notifySlack(
+        `⚠️ WhatsApp desconectado: a conexão de "${connRows[0].name}" caiu. Mensagens não estão sendo recebidas. Reconecte em Dados da Empresa → Comunicação.`,
+        connRows[0].id,
+      ).catch(() => {})
+    }
+    return NextResponse.json({ ok: true, connection: 'close' })
+  }
+
+  // Eventos que não são de mensagem/contato (qr.updated, connection.open...) são ignorados.
   const isContactsEvent = event.toLowerCase().includes('contacts')
   if (!event.includes('messages') && event !== 'MESSAGES_UPSERT' && !isContactsEvent) {
     return NextResponse.json({ ok: true, ignored: true })

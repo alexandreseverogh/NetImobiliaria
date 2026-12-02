@@ -523,6 +523,21 @@ export default function MasterTenantsPage() {
     }
   }
 
+  const recriarInstancia = async (tenantId: string) => {
+    if (!window.confirm('Recriar a instância do WhatsApp desta empresa? A conexão atual será removida e a empresa precisará escanear um novo QR code.')) return
+    setWppLoading(true)
+    try {
+      const res = await post(`/api/admin/master/tenants/${tenantId}/whatsapp`, { action: 'recriar_instancia' })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Erro ao recriar instância')
+      setWppStatus({ connected: false, qrCode: data.qrCode, instance: data.instance })
+    } catch (e: any) {
+      setWppStatus(prev => ({ ...prev, error: e.message }))
+    } finally {
+      setWppLoading(false)
+    }
+  }
+
   const openEdit = (tenant: any) => {
     setEditingTenant({ ...tenant })
     setActiveTab('geral')
@@ -1795,6 +1810,17 @@ export default function MasterTenantsPage() {
                       >
                         {wppLoading ? 'Buscando QR…' : 'Gerar / Atualizar QR Code'}
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => recriarInstancia(editingTenant.id)}
+                        disabled={wppLoading}
+                        className="w-full py-3 rounded-xl font-black text-[10px] uppercase tracking-widest border border-red-300 text-red-600 hover:bg-red-50 disabled:opacity-50 transition-all"
+                      >
+                        Recriar instância e QR code
+                      </button>
+                      {wppStatus?.instance && (
+                        <p className="text-[9px] text-gray-500 font-medium">Instância em uso: <span className="font-black">{wppStatus.instance}</span></p>
+                      )}
 
                       {wppStatus?.qrCode && (
                         <div className="flex flex-col items-center gap-3 p-5 rounded-2xl border-2 border-dashed border-green-200 bg-green-50">
