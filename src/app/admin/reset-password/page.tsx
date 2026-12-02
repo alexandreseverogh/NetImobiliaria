@@ -72,8 +72,10 @@ export default function ResetPasswordPage() {
         }));
         
         setSuccess(true)
+        // Recarrega a aplicação: a sessão só é validada na carga inicial do AuthProvider.
+        // Navegação interna (router.push) deixava o usuário vazio e travava em "Verificando autenticação".
         setTimeout(() => {
-          router.push('/admin')
+          window.location.href = '/admin'
         }, 2000)
       } else {
         setError(data.error || 'Erro ao redefinir senha.')
