@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from 'react';
 
-const STORAGE_KEY = 'dados-empresa-whatsapp-journey-visto';
-
 const STEPS = [
   {
     title: 'Escolha "Evolution (padrão)"',
@@ -24,12 +22,8 @@ const STEPS = [
 ];
 
 export default function WhatsAppJourneyModal() {
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (!window.localStorage.getItem(STORAGE_KEY)) setOpen(true);
-  }, []);
+  // Abre sempre que o componente é montado (o pai só o monta quando a Evolution é a opção escolhida).
+  const [open, setOpen] = useState(true);
 
   // Reabre o guia pelo evento disparado pelo botão de ajuda da página.
   useEffect(() => {
@@ -38,10 +32,7 @@ export default function WhatsAppJourneyModal() {
     return () => window.removeEventListener('abrir-guia-whatsapp', reabrir);
   }, []);
 
-  const fechar = () => {
-    window.localStorage.setItem(STORAGE_KEY, '1');
-    setOpen(false);
-  };
+  const fechar = () => setOpen(false);
 
   if (!open) return null;
 
