@@ -587,10 +587,10 @@ export default function DadosEmpresaPage() {
 
           {tab === 'comunicacao' && (
             <>
-              <WhatsAppJourneyModal />
               <WhatsAppCloudSection selected={selectedProvider} setSelected={setSelectedProvider} />
               {selectedProvider === 'evolution' && (
                 <>
+                  <WhatsAppJourneyModal />
                   <EvolutionConfigSection />
                   <WhatsAppConexaoSection />
                   <WhatsAppWebhookSection t={LIGHT_WEBHOOK_THEME} />

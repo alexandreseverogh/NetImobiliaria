@@ -106,7 +106,7 @@ export function WhatsAppConexaoSection() {
             disabled={busy || loading}
             className="px-6 py-2.5 bg-[#1877f2] text-white text-xs font-black uppercase tracking-widest rounded-xl hover:bg-[#1464d0] active:scale-95 transition-all shadow-lg shadow-blue-500/20 disabled:opacity-50"
           >
-            {busy ? 'Aguarde...' : 'Gerar QR Code'}
+            {busy ? 'Aguarde...' : 'Conectar WhatsApp'}
           </button>
         </UpdateGuard>
         )}

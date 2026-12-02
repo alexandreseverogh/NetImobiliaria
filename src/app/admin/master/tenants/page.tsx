@@ -154,6 +154,26 @@ export default function MasterTenantsPage() {
   const [globalUsers, setGlobalUsers] = useState(0)
   const [showPassword, setShowPassword] = useState(false)
   const [showEditPassword, setShowEditPassword] = useState(false)
+  const [showNewAdminPassword, setShowNewAdminPassword] = useState(false)
+  const [resettingPassword, setResettingPassword] = useState(false)
+  const [resetPasswordMsg, setResetPasswordMsg] = useState('')
+
+  const resetAdminPassword = async () => {
+    if (!editingTenant?.id) return
+    if (!window.confirm('Redefinir a senha do administrador para 123456? Ele será obrigado a trocá-la no próximo login.')) return
+    setResettingPassword(true)
+    setResetPasswordMsg('')
+    try {
+      const res = await adminFetch(`/api/admin/master/tenants/${editingTenant.id}/reset-admin-password`, { method: 'POST' })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(body.error || 'Erro ao resetar senha')
+      setResetPasswordMsg('Senha redefinida para 123456.')
+    } catch (e: any) {
+      setResetPasswordMsg(e.message)
+    } finally {
+      setResettingPassword(false)
+    }
+  }
   const [isCheckingEmail, setIsCheckingEmail] = useState(false)
   const [userFound, setUserFound] = useState(false)
 
@@ -885,15 +905,24 @@ export default function MasterTenantsPage() {
                       <div className="grid grid-cols-2 gap-4">
                         <input type="text" placeholder="Usuário" value={newTenant.admin_username} onChange={e => setNewTenant({...newTenant, admin_username: e.target.value})}
                           className="w-full px-5 py-4 rounded-xl bg-blue-50/30 border-blue-100 font-bold text-xs" required readOnly={userFound} />
-                        <div>
+                        <div className="relative">
                           <input
-                            type="text"
+                            type={showNewAdminPassword ? 'text' : 'password'}
                             placeholder="Senha"
+                            aria-label="Senha"
                             value={userFound ? '' : '123456'}
                             disabled
                             readOnly
-                            className="w-full px-5 py-4 rounded-xl bg-gray-100 border-gray-200 font-bold text-xs text-gray-500 cursor-not-allowed"
+                            className="w-full px-5 py-4 pr-12 rounded-xl bg-gray-100 border-gray-200 font-bold text-xs text-gray-500 cursor-not-allowed"
                           />
+                          <button
+                            type="button"
+                            onClick={() => setShowNewAdminPassword(!showNewAdminPassword)}
+                            className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                            aria-label={showNewAdminPassword ? 'Ocultar senha' : 'Exibir senha'}
+                          >
+                            {showNewAdminPassword ? <EyeSlashIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
+                          </button>
                         </div>
                       </div>
                       {!userFound && (
@@ -1393,14 +1422,19 @@ export default function MasterTenantsPage() {
                                    placeholder="usuario_admin" 
                                  />
                               </div>
-                              <div className="p-4 bg-blue-50/50 rounded-2xl border border-blue-100 relative">
-                                <p className="text-[8px] font-black text-blue-400 uppercase mb-2">Resetar Senha (Opcional)</p>
-                                <input type={showEditPassword ? "text" : "password"} value={editingTenant.admin_password || ''} 
-                                  onChange={e => setEditingTenant({...editingTenant, admin_password: e.target.value})}
-                                  className="w-full bg-transparent border-none p-0 font-black text-[10px] text-blue-900 focus:ring-0 pr-10" placeholder="••••••••" autoComplete="new-password" />
-                                <button type="button" onClick={() => setShowEditPassword(!showEditPassword)} className="absolute right-4 top-[60%] -translate-y-1/2 text-blue-400 hover:text-blue-600">
+                              <div className="p-4 bg-gray-100 rounded-2xl border border-transparent relative">
+                                <p className="text-[8px] font-black text-gray-500 uppercase mb-2">Senha</p>
+                                <input type={showEditPassword ? "text" : "password"} value="" placeholder="••••••••" disabled readOnly
+                                  className="w-full bg-transparent border-none p-0 font-black text-[10px] text-gray-500 focus:ring-0 pr-10 cursor-not-allowed"
+                                  aria-label="Senha" />
+                                <button type="button" onClick={() => setShowEditPassword(!showEditPassword)} className="absolute right-4 top-[60%] -translate-y-1/2 text-gray-400 hover:text-gray-600" aria-label={showEditPassword ? 'Ocultar senha' : 'Exibir senha'}>
                                   {showEditPassword ? <EyeSlashIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
                                 </button>
+                                <button type="button" onClick={resetAdminPassword} disabled={resettingPassword}
+                                  className="mt-3 px-3 py-1.5 rounded-lg bg-white border border-gray-300 text-[9px] font-black uppercase tracking-widest text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                                  {resettingPassword ? 'Resetando...' : 'Resetar Senha'}
+                                </button>
+                                {resetPasswordMsg && <p className="text-[9px] font-bold text-gray-600 mt-2">{resetPasswordMsg}</p>}
                               </div>
                            </div>
                         </div>

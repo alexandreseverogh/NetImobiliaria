@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyToken } from '@/lib/auth/jwt';
 import { requireApiPermission } from '@/lib/auth/apiPermissions';
 import pool from '@/lib/database/connection';
-import bcrypt from 'bcryptjs';
 import { normalizePublicDomain } from '@/lib/tenant/publicDomain';
 
 export async function GET(
@@ -80,8 +79,10 @@ export async function PATCH(
 
     await client.query('BEGIN');
 
-    // 1. Atualizar Usuário Administrador (se houver dados de admin no body)
-    if (admin_email || admin_username || admin_nome || admin_password) {
+    // 1. Atualizar Usuário Administrador (se houver dados de admin no body).
+    // A senha do administrador NÃO é alterada aqui: o Master nunca define senha de tenant.
+    // Para redefinir, use POST /reset-admin-password (volta para 123456 com troca obrigatória).
+    if (admin_email || admin_username || admin_nome) {
       // Buscar o ID do usuário que é o owner deste tenant
       const ownerRes = await client.query(
         'SELECT user_id FROM user_tenant_membership WHERE tenant_id = $1 AND is_owner = true',
@@ -98,12 +99,6 @@ export async function PATCH(
         if (admin_email) { userUpdates.push(`email = $${uIdx++}`); userValues.push(admin_email); }
         if (admin_username) { userUpdates.push(`username = $${uIdx++}`); userValues.push(admin_username); }
         
-        if (admin_password) {
-          const hashed = await bcrypt.hash(admin_password, 10);
-          userUpdates.push(`password = $${uIdx++}`);
-          userValues.push(hashed);
-        }
-
         if (userUpdates.length > 0) {
           userValues.push(adminId);
           await client.query(
