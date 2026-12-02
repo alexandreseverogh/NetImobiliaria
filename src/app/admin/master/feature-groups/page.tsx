@@ -335,6 +335,7 @@ function GroupDetailModal({ group, categories, onClose, onSaved }: {
   const [loadingFeatures, setLoadingFeatures] = useState(true)
   const [search, setSearch] = useState('')
   const [tab, setTab] = useState<'linked' | 'available'>('linked')
+  const [pickFeatureId, setPickFeatureId] = useState('')
 
   const loadFeatures = useCallback(async () => {
     setLoadingFeatures(true)
@@ -449,6 +450,42 @@ function GroupDetailModal({ group, categories, onClose, onSaved }: {
                 Disponíveis ({available.length})
               </button>
             </div>
+
+            {tab === 'linked' && (
+              <div className="mb-3 p-3 rounded-xl border border-blue-100 bg-blue-50/50">
+                <label className="block text-[11px] font-black text-blue-700 uppercase tracking-wide mb-2">
+                  Adicionar funcionalidade a este grupo
+                </label>
+                <div className="flex gap-2">
+                  <select
+                    value={pickFeatureId}
+                    onChange={e => setPickFeatureId(e.target.value)}
+                    disabled={available.length === 0 || busyFeatureId !== null}
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-xs bg-white disabled:opacity-50"
+                  >
+                    <option value="">
+                      {available.length === 0 ? 'Não há funcionalidades disponíveis' : 'Selecione uma funcionalidade...'}
+                    </option>
+                    {available.map(f => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}{f.group_id ? ' (está em outro grupo)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={() => {
+                      if (!pickFeatureId) return
+                      callTabs({ featureId: parseInt(pickFeatureId), action: 'link', sortOrder: linked.length })
+                      setPickFeatureId('')
+                    }}
+                    disabled={!pickFeatureId || busyFeatureId !== null}
+                    className="px-4 py-2 text-xs font-bold bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40 shrink-0"
+                  >
+                    Adicionar
+                  </button>
+                </div>
+              </div>
+            )}
 
             <input
               type="text" placeholder="Buscar..." value={search} onChange={e => setSearch(e.target.value)}
