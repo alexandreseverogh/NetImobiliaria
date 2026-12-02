@@ -414,9 +414,10 @@ function DashboardPage() {
   const [draftStart, setDraftStart] = useState('');
   const [draftEnd, setDraftEnd]     = useState('');
   const [draftRange, setDraftRange] = useState('');
-  function handleQuickDate(days: string) { setDraftStart(''); setDraftEnd(''); setDraftRange(days); }
+  const [rangeError, setRangeError] = useState('');
+  function handleQuickDate(days: string) { setDraftStart(''); setDraftEnd(''); setDraftRange(days); setRangeError(''); }
   function applyPeriod() { setStartDate(draftStart); setEndDate(draftEnd); setDateRange(draftRange); }
-  const canConsult = !!((draftStart && draftEnd) || draftRange);
+  const canConsult = !!((draftStart && draftEnd) || draftRange) && !(draftStart && draftEnd && draftStart > draftEnd);
 
   // ─── Derived ────────────────────────────────────────────────────────────────
   const t         = data?.currentPeriod.totals;
@@ -664,6 +665,8 @@ function DashboardPage() {
               <DateInputPtBR
                 value={draftStart}
                 onChange={iso => {
+                  if (iso && draftEnd && iso > draftEnd) { setRangeError('A data inicial não pode ser maior que a data final.'); return; }
+                  setRangeError('');
                   setDraftStart(iso);
                   setDraftRange('');
                   if (iso && !draftEnd) setDraftEnd(new Date().toISOString().split('T')[0]);
@@ -676,8 +679,13 @@ function DashboardPage() {
               <DateInputPtBR
                 ref={endDateRef}
                 value={draftEnd}
-                onChange={iso => { setDraftEnd(iso); setDraftRange(''); }}
+                onChange={iso => {
+                  if (iso && draftStart && iso < draftStart) { setRangeError('A data final não pode ser menor que a data inicial.'); return; }
+                  setRangeError('');
+                  setDraftEnd(iso); setDraftRange('');
+                }}
                 style={selectStyle} className={selectBase} />
+              {rangeError && <p className="text-[10px] font-bold text-red-500 mt-1">{rangeError}</p>}
             </div>
             <div>
               <label className={`block text-[10px] font-black uppercase tracking-widest mb-1.5 ${txFaint}`}>Período</label>
