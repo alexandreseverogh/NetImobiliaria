@@ -245,7 +245,7 @@ export function DadosCadastraisSection() {
         <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Cores da marca</p>
         <div className="text-[11px] text-gray-500 space-y-1.5 bg-gray-50 border border-gray-100 rounded-xl p-3">
           <p><span className="font-black text-gray-700">Cor primária:</span> a cor de destaque do painel. Ela colore o item do menu que está selecionado na barra lateral e o texto do menu ao passar o mouse sobre as seções.</p>
-          <p><span className="font-black text-gray-700">Cor secundária:</span> guardada para uso futuro. Hoje ela não muda nenhuma tela do painel.</p>
+          <p><span className="font-black text-gray-700">Cor secundária:</span> a cor de fundo da barra lateral. Se for escura, o texto do menu fica claro; se for clara, fica escuro. Se deixar em branco, a barra segue o padrão da plataforma.</p>
           <p>Use cores em formato #RRGGBB, por exemplo #c5a028. Ou escolha clicando no quadrado colorido. As mudanças valem para toda a equipe da empresa depois de salvar.</p>
         </div>
         <div className="grid md:grid-cols-2 gap-4">

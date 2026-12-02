@@ -126,7 +126,23 @@ export default function AdminSidebar({
   }
 
   const isDark = activeTheme.mode === 'dark'
-  const sidebarBg = isDark ? 'bg-[#020617] border-r border-white/5' : 'bg-white border-r border-gray-200'
+  // Cor secundária da marca (#RRGGBB) vira o fundo da barra lateral. Sem ela, usa o padrão do modo.
+  const HEX = /^#[0-9a-fA-F]{6}$/
+  const customBg = activeTheme.secondaryColor && HEX.test(activeTheme.secondaryColor) ? activeTheme.secondaryColor : null
+  // Luminância relativa: fundo escuro usa textos claros; fundo claro usa textos escuros.
+  const bgIsDark = customBg
+    ? (() => {
+        const n = parseInt(customBg.slice(1), 16)
+        const lin = (c: number) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4) }
+        const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255)
+        return L < 0.42
+      })()
+    : isDark
+  const sbDark = bgIsDark
+  const sidebarBg = customBg
+    ? 'border-r border-black/10'
+    : isDark ? 'bg-[#020617] border-r border-white/5' : 'bg-white border-r border-gray-200'
+  const sidebarStyle = customBg ? { backgroundColor: customBg } : undefined
 
   // Auto-expandir a categoria que contém a rota ativa
   useEffect(() => {
@@ -159,7 +175,7 @@ export default function AdminSidebar({
   if (!user || !user.nome) {
     return (
       <div className="hidden lg:flex lg:w-80 lg:flex-col lg:flex-shrink-0">
-        <div className={`flex flex-col flex-grow ${sidebarBg} pt-8 pb-4 overflow-y-auto`}>
+        <div style={sidebarStyle} className={`flex flex-col flex-grow ${sidebarBg} pt-8 pb-4 overflow-y-auto`}>
           <div className="flex-1 px-2 py-4">
             <p className="text-sm text-gray-500">Carregando usuário...</p>
           </div>
@@ -242,8 +258,8 @@ export default function AdminSidebar({
         <div key={item.id}>
           <button
             onClick={() => toggleMenu(item.id)}
-            className={`group flex items-center w-full px-2 py-2.5 text-sm font-black rounded-xl transition-all text-left ${isExpanded ? (isDark ? 'bg-white/5' : 'bg-gray-50') : ''} ${
-              isDark ? 'text-gray-300/80 hover:bg-white/5 hover:text-white' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+            className={`group flex items-center w-full px-2 py-2.5 text-sm font-black rounded-xl transition-all text-left ${isExpanded ? (sbDark ? 'bg-white/5' : 'bg-gray-50') : ''} ${
+              sbDark ? 'text-gray-300/80 hover:bg-white/5 hover:text-white' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
             }`}
             style={{ 
               paddingLeft: `${12 + level * 16}px`,
@@ -290,7 +306,7 @@ export default function AdminSidebar({
             className={`group flex items-center px-2 py-2.5 text-sm font-black rounded-xl transition-all duration-300 uppercase italic ${
               isActiveItem
                 ? 'text-white shadow-lg scale-[1.02]'
-                : isDark ? 'text-gray-400 hover:bg-white/5 hover:text-white' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                : sbDark ? 'text-gray-400 hover:bg-white/5 hover:text-white' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
             }`}
             style={{ 
               backgroundColor: isActiveItem ? activeTheme.primaryColor : undefined,
@@ -341,7 +357,7 @@ export default function AdminSidebar({
   if (loading) {
     return (
       <div className="hidden lg:flex lg:w-80 lg:flex-col lg:flex-shrink-0">
-        <div className={`flex flex-col flex-grow ${sidebarBg} pt-8 pb-4 overflow-y-auto`}>
+        <div style={sidebarStyle} className={`flex flex-col flex-grow ${sidebarBg} pt-8 pb-4 overflow-y-auto`}>
           <div className="flex-1 px-2 py-4">
             <p className="text-sm text-gray-500">Carregando menu...</p>
           </div>
@@ -356,7 +372,7 @@ export default function AdminSidebar({
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="fixed inset-0 bg-gray-600/75 backdrop-blur-sm" onClick={() => setOpen(false)} />
-          <div className={`fixed inset-y-0 left-0 flex w-72 flex-col ${sidebarBg} shadow-2xl transition-transform`}>
+          <div style={sidebarStyle} className={`fixed inset-y-0 left-0 flex w-72 flex-col ${sidebarBg} shadow-2xl transition-transform`}>
             <div className="flex h-16 items-center justify-between px-6 border-b border-gray-100">
               <span className="text-xs font-black uppercase tracking-widest text-gray-400">Menu de Navegação</span>
               <button onClick={() => setOpen(false)} className="text-gray-500 hover:text-gray-700">
@@ -387,7 +403,7 @@ export default function AdminSidebar({
       {/* sticky top-16 + h-[calc(100vh-4rem)] em vez de top-0/h-screen: o AdminHeader acima é
           sticky h-16 (64px) e ocupa espaço normal de documento — h-screen aqui somaria +64px
           além da viewport, criando scroll fantasma na janela inteira do painel admin. */}
-      <aside className={`hidden lg:flex lg:w-80 lg:flex-col lg:flex-shrink-0 h-[calc(100vh-4rem)] sticky top-16 ${sidebarBg} overflow-hidden shadow-sm`}>
+      <aside style={sidebarStyle} className={`hidden lg:flex lg:w-80 lg:flex-col lg:flex-shrink-0 h-[calc(100vh-4rem)] sticky top-16 ${sidebarBg} overflow-hidden shadow-sm`}>
         <div className="px-6 py-10 flex items-center justify-between gap-3 group cursor-pointer border-b border-gray-50">
           <div className="overflow-hidden min-w-0">
              <p className="text-[9px] font-black uppercase tracking-[0.2em] text-gray-400 mb-0.5">Unidade Logada</p>
@@ -410,7 +426,7 @@ export default function AdminSidebar({
               onClick={openReorderModal}
               title="Personalizar a ordem das categorias na sua sidebar"
               className={`w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all ${
-                isDark ? 'text-white/40 hover:text-white/70 hover:bg-white/5' : 'text-gray-400 hover:text-gray-600 hover:bg-gray-50'
+                sbDark ? 'text-white/40 hover:text-white/70 hover:bg-white/5' : 'text-gray-400 hover:text-gray-600 hover:bg-gray-50'
               }`}
             >
               <ArrowsUpDownIcon className="h-3.5 w-3.5" /> Reordenar Menu
