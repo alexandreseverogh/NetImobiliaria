@@ -1439,7 +1439,9 @@ export default function MasterTenantsPage() {
                               </div>
                               <div className="p-4 bg-gray-100 rounded-2xl border border-transparent relative">
                                 <p className="text-[8px] font-black text-gray-500 uppercase mb-2">Senha</p>
-                                <input type={showEditPassword ? "text" : "password"} value="" placeholder="••••••••" disabled readOnly
+                                <input type="text"
+                                  value={showEditPassword ? 'Senha não visível: use Resetar Senha' : '••••••••'}
+                                  disabled readOnly
                                   className="w-full bg-transparent border-none p-0 font-black text-[10px] text-gray-500 focus:ring-0 pr-10 cursor-not-allowed"
                                   aria-label="Senha" />
                                 <button type="button" onClick={() => setShowEditPassword(!showEditPassword)} className="absolute right-4 top-[60%] -translate-y-1/2 text-gray-400 hover:text-gray-600" aria-label={showEditPassword ? 'Ocultar senha' : 'Exibir senha'}>
