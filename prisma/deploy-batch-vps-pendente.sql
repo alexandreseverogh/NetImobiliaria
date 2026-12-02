@@ -1068,4 +1068,8 @@ UPDATE campanhasmarketingdigital."Ad" a
    AND a."videoUrl" IS NULL
    AND a."creativeType" = 'VIDEO';
 
+-- Alerta de queda da conexão WhatsApp: marca quando a conexão esteve ativa (idempotente).
+ALTER TABLE public.tenants
+  ADD COLUMN IF NOT EXISTS evolution_connected_at TIMESTAMP NULL;
+
 COMMIT;

@@ -34,18 +34,27 @@ export async function POST(request: NextRequest) {
 
   // Queda da conexão do WhatsApp: avisa o administrador do tenant (whatsapp_alerta) e, em paralelo,
   // por e-mail. Como o próprio canal WhatsApp caiu, o e-mail é o que de fato chega nesse caso.
-  if (event.toLowerCase().includes('connection') && String(body?.data?.state ?? '').toLowerCase() === 'close') {
+  if (event.toLowerCase().includes('connection')) {
+    const state = String(body?.data?.state ?? '').toLowerCase()
     const { rows: connRows } = await pool.query(
-      `SELECT id, name FROM public.tenants WHERE evolution_webhook_secret = $1 AND status = 'active' LIMIT 1`,
+      `SELECT id, name, evolution_connected_at FROM public.tenants WHERE evolution_webhook_secret = $1 AND status = 'active' LIMIT 1`,
       [token],
     )
-    if (connRows[0]) {
+    const tenantConn = connRows[0]
+    if (tenantConn && state === 'open') {
+      // Conectou: marca que a conexão esteve ativa (base para o alerta de queda).
+      await pool.query(`UPDATE public.tenants SET evolution_connected_at = now() WHERE id = $1::uuid`, [tenantConn.id])
+    } else if (tenantConn && state === 'close' && tenantConn.evolution_connected_at) {
+      // Caiu depois de ter estado ativa: alerta uma vez e zera a marca (QR novo, sem alerta até reconectar).
+      await pool.query(`UPDATE public.tenants SET evolution_connected_at = NULL WHERE id = $1::uuid`, [tenantConn.id])
       notifyWhatsApp(
-        `⚠️ WhatsApp desconectado: a conexão de "${connRows[0].name}" caiu. Mensagens não estão sendo recebidas. Reconecte em Dados da Empresa → Comunicação.`,
-        connRows[0].id,
+        `⚠️ WhatsApp desconectado: a conexão de "${tenantConn.name}" caiu. Mensagens não estão sendo recebidas. Reconecte em Dados da Empresa → Comunicação.`,
+        tenantConn.id,
       ).catch(() => {})
     }
-    return NextResponse.json({ ok: true, connection: 'close' })
+    if (state === 'open' || state === 'close') {
+      return NextResponse.json({ ok: true, connection: state })
+    }
   }
 
   // Eventos que não são de mensagem/contato (qr.updated, connection.open...) são ignorados.

@@ -83,7 +83,8 @@ export async function resetTenantInstance(tenantId: string): Promise<void> {
   await pool.query(
     `UPDATE public.tenants
         SET evolution_server_id = NULL, evolution_api_url = NULL,
-            evolution_api_key = NULL, evolution_instance = NULL, updated_at = now()
+            evolution_api_key = NULL, evolution_instance = NULL,
+            evolution_connected_at = NULL, updated_at = now()
       WHERE id = $1::uuid`,
     [tenantId],
   )
