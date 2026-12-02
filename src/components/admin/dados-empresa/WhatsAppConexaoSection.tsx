@@ -41,11 +41,16 @@ export function WhatsAppConexaoSection() {
 
   useEffect(() => { load(); }, []);
 
-  const newQr = async () => {
+  const newQr = async (reset = false) => {
+    if (reset && !window.confirm('Reiniciar a conexão do zero? A conexão atual será removida e você precisará escanear um novo QR code.')) return;
     setError('');
     setBusy(true);
     try {
-      const res = await adminFetch('/api/admin/dados-empresa/whatsapp-conexao', { method: 'POST' });
+      const res = await adminFetch('/api/admin/dados-empresa/whatsapp-conexao', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reset }),
+      });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || 'Erro ao gerar QR Code');
       await load();
@@ -102,11 +107,18 @@ export function WhatsAppConexaoSection() {
         {!status?.connected && (
         <UpdateGuard resource={RESOURCE}>
           <button
-            onClick={newQr}
+            onClick={() => newQr(false)}
             disabled={busy || loading}
             className="px-6 py-2.5 bg-[#1877f2] text-white text-xs font-black uppercase tracking-widest rounded-xl hover:bg-[#1464d0] active:scale-95 transition-all shadow-lg shadow-blue-500/20 disabled:opacity-50"
           >
             {busy ? 'Aguarde...' : 'Conectar WhatsApp'}
+          </button>
+          <button
+            onClick={() => newQr(true)}
+            disabled={busy || loading}
+            className="px-4 py-2.5 border border-red-300 text-red-600 text-xs font-black uppercase tracking-widest rounded-xl hover:bg-red-50 disabled:opacity-50"
+          >
+            Reiniciar do zero
           </button>
         </UpdateGuard>
         )}

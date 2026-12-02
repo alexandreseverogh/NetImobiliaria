@@ -11,7 +11,7 @@ import pool from '@/lib/database/connection';
 import { getTokenPayload } from '@/lib/auth/jwt-node';
 import { requireAnyApiPermission } from '@/lib/auth/apiPermissions';
 import { getEvolutionStatus } from '@/lib/marketing/services/agentNotificador';
-import { createTenantInstance } from '@/lib/mensageria/evolutionServer';
+import { createTenantInstance, resetTenantInstance } from '@/lib/mensageria/evolutionServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,6 +69,22 @@ export async function POST(request: NextRequest) {
   }
   const denied = await requireAnyApiPermission(request, [RESOURCE], 'UPDATE');
   if (denied) return denied;
+
+  // Reiniciar do zero: remove a instância atual no servidor e cria outra limpa.
+  let reset = false;
+  try {
+    const body = await request.json();
+    reset = body?.reset === true;
+  } catch {
+    reset = false;
+  }
+  if (reset) {
+    try {
+      await resetTenantInstance(payload.tenantId);
+    } catch (err: any) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
+  }
 
   // Sem instância ainda: cria a conexão desta empresa agora (o administrador nunca vê a chave).
   const cfg = await getEvoCfg(payload.tenantId);
