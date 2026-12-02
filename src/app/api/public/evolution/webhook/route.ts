@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import pool from '@/lib/database/connection'
 import { enqueueEvolutionEvent, drainWebhookInbox } from '@/lib/mensageria/webhookInbox'
-import { notifySlack } from '@/lib/marketing/services/agentNotificador'
+import { notifyWhatsApp } from '@/lib/marketing/services/agentNotificador'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,14 +32,15 @@ export async function POST(request: NextRequest) {
 
   const event: string = body?.event || ''
 
-  // Queda da conexão do WhatsApp: avisa a empresa pelo Slack, para ela não ficar sem atendimento sem saber.
+  // Queda da conexão do WhatsApp: avisa o administrador do tenant (whatsapp_alerta) e, em paralelo,
+  // por e-mail. Como o próprio canal WhatsApp caiu, o e-mail é o que de fato chega nesse caso.
   if (event.toLowerCase().includes('connection') && String(body?.data?.state ?? '').toLowerCase() === 'close') {
     const { rows: connRows } = await pool.query(
       `SELECT id, name FROM public.tenants WHERE evolution_webhook_secret = $1 AND status = 'active' LIMIT 1`,
       [token],
     )
     if (connRows[0]) {
-      notifySlack(
+      notifyWhatsApp(
         `⚠️ WhatsApp desconectado: a conexão de "${connRows[0].name}" caiu. Mensagens não estão sendo recebidas. Reconecte em Dados da Empresa → Comunicação.`,
         connRows[0].id,
       ).catch(() => {})
