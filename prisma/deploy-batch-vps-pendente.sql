@@ -1072,4 +1072,11 @@ UPDATE campanhasmarketingdigital."Ad" a
 ALTER TABLE public.tenants
   ADD COLUMN IF NOT EXISTS evolution_connected_at TIMESTAMP NULL;
 
+-- Aprovações do Agente: a página fica em /admin/campanhas/aprovacoes (a URL antiga dava 404).
+-- Idempotente: só atualiza se ainda estiver no endereço antigo.
+UPDATE public.system_features
+   SET url = '/admin/campanhas/aprovacoes', updated_at = NOW()
+ WHERE slug = 'master-aprovacoes-agente'
+   AND url = '/admin/master/aprovacoes';
+
 COMMIT;
