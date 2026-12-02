@@ -51,6 +51,10 @@ export async function GET(request: NextRequest) {
   if (denied) return denied;
 
   const status = await getEvolutionStatus(payload.tenantId);
+  // ?statusOnly=1: consulta leve usada pelo polling da tela (não gera QR code novo).
+  if (request.nextUrl.searchParams.get('statusOnly') === '1') {
+    return NextResponse.json({ connected: status.connected });
+  }
   let qrCode: string | null = null;
   let qrError: string | undefined;
   if (!status.connected) {

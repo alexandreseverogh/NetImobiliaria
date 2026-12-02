@@ -41,6 +41,22 @@ export function WhatsAppConexaoSection() {
 
   useEffect(() => { load(); }, []);
 
+  // Enquanto o QR code está na tela, confere sozinho se o celular já conectou (sem gerar QR novo).
+  const waitingScan = !!status && !status.connected && !!status.qrCode;
+  useEffect(() => {
+    if (!waitingScan) return;
+    const id = setInterval(async () => {
+      try {
+        const res = await adminFetch('/api/admin/dados-empresa/whatsapp-conexao?statusOnly=1');
+        const body = await res.json().catch(() => ({}));
+        if (res.ok && body.connected) await load();
+      } catch {
+        // Falha de rede pontual: tenta de novo no próximo ciclo.
+      }
+    }, 4000);
+    return () => clearInterval(id);
+  }, [waitingScan]);
+
   const newQr = async (reset = false) => {
     if (reset && !window.confirm('Reiniciar a conexão do zero? A conexão atual será removida e você precisará escanear um novo QR code.')) return;
     setError('');
