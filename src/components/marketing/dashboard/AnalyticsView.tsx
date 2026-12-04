@@ -5,7 +5,6 @@ import { computeHealth } from '@/components/marketing/dashboard/campaignHealth';
 import { motion, AnimatePresence } from 'framer-motion';
 import { HeartIcon, ChevronDownIcon, SparklesIcon } from '@heroicons/react/24/outline';
 import { MultiMetricChart } from '@/components/marketing/charts/MultiMetricChart';
-import { CplTimelineChart } from '@/components/marketing/charts/CplTimelineChart';
 import { ClassicFunnelChart } from '@/components/marketing/charts/ClassicFunnelChart';
 import { RevenueAttributionWidget } from '@/components/marketing/dashboard/RevenueAttributionWidget';
 import { ReallocationOpportunityWidget } from '@/components/marketing/dashboard/ReallocationOpportunityWidget';
@@ -45,6 +44,39 @@ interface AnalyticsViewProps {
   /** Evolução/Índice de Saúde (movidos de CommandCenterView pra cá, Camada 3) — mesma fonte
    *  já buscada uma vez pelo page.tsx, nunca uma 2ª chamada de rede. */
   aiInsights?: AiInsightData[];
+}
+
+/**
+ * Sinal de interesse usado no gráfico "Custo por sinal de interesse". Conversas iniciadas (Meta)
+ * quando existem no período; senão, cliques no link. Nunca depende do CRM.
+ */
+type InterestSignal = 'conversations' | 'linkClicks';
+function signalForInsights(insights: any[]): InterestSignal {
+  const conversations = insights.reduce((s, i) => s + Number(i.metaConversationsStarted || 0), 0);
+  return conversations > 0 ? 'conversations' : 'linkClicks';
+}
+
+/**
+ * Série diária de custo por sinal: gasto do dia ÷ sinal do dia. Dias sem sinal ficam sem valor
+ * (null) em vez de zero, para não parecer custo baixo quando na verdade não houve sinal.
+ */
+function costPerSignalSeries(insights: any[], signal: InterestSignal) {
+  const byDay = new Map<string, { spend: number; signals: number }>();
+  for (const i of insights) {
+    const day = String(i.date).slice(0, 10);
+    const acc = byDay.get(day) ?? { spend: 0, signals: 0 };
+    acc.spend += Number(i.spend || 0);
+    acc.signals += Number(signal === 'conversations' ? (i.metaConversationsStarted || 0) : (i.metaLinkClicks || 0));
+    byDay.set(day, acc);
+  }
+  return Array.from(byDay.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, { spend, signals }]) => ({
+      date,
+      spend,
+      signals,
+      costPerSignal: signals > 0 ? spend / signals : null,
+    }));
 }
 
 export function AnalyticsView({
@@ -438,25 +470,46 @@ export function AnalyticsView({
 
           {/* CPL Timeline */}
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className={cn('rounded-2xl p-6', cardBase)}>
-            <h3 className={cn('text-sm font-black mb-2', tx)}>CPL Timeline</h3>
-            <ConsolidatedHeader count={campaigns.length} expanded={cplExpanded} onToggle={() => setCplExpanded(v => !v)} isDark={isDark} txMuted={txMuted} label="CPL consolidado" />
-            {cplExpanded && campaigns.length > 1 ? (
-              <div className="space-y-6">
-                {campaigns.map((c: any) => (
-                  <div key={c.id}>
-                    <p className={cn('text-sm font-black mb-2 truncate', tx)}>{c.name}</p>
-                    <CplTimelineChart
-                      data={campaignCplSeries(data?.currentPeriod.insights || [], data?.dailyLeadsByCampaign?.[c.id] || [], c.id)
-                        .filter(p => p.cpl !== null)
-                        .map(p => ({ date: p.date, spend: p.spend, leads: p.leads, cpl: p.cpl as number }))}
+            {(() => {
+              // Custo por sinal de interesse — sem depender do CRM. Sinal = conversas iniciadas
+              // (Meta) quando há no período; senão, cliques no link. Um único sinal por gráfico.
+              const allInsights = data?.currentPeriod.insights || [];
+              const signal = signalForInsights(allInsights);
+              const signalName = signal === 'conversations' ? 'conversa iniciada' : 'clique no link';
+              return (
+                <>
+                  <h3 className={cn('text-sm font-black mb-2', tx)}>Custo por sinal de interesse</h3>
+                  <p className={cn('text-xs mb-2', txMuted)}>Gasto ÷ {signal === 'conversations' ? 'conversas iniciadas' : 'cliques no link'} · sinal: {signalName}</p>
+                  <ConsolidatedHeader count={campaigns.length} expanded={cplExpanded} onToggle={() => setCplExpanded(v => !v)} isDark={isDark} txMuted={txMuted} label="Custo por sinal consolidado" />
+                  {cplExpanded && campaigns.length > 1 ? (
+                    <div className="space-y-6">
+                      {campaigns.map((c: any) => (
+                        <div key={c.id}>
+                          <p className={cn('text-sm font-black mb-2 truncate', tx)}>{c.name}</p>
+                          <MultiMetricChart
+                            data={costPerSignalSeries(allInsights.filter((i: any) => i.campaignId === c.id), signal)}
+                            xKey="date"
+                            height={180}
+                            yLeftLabel={`R$ por ${signalName}`}
+                            metrics={[{ key: 'costPerSignal', label: `R$ por ${signalName}`, color: isDark ? '#c5a028' : '#b45309', type: 'area', yAxisId: 'left', formatter: (v: number) => formatCurrency(v) }]}
+                            isDark={isDark}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <MultiMetricChart
+                      data={costPerSignalSeries(allInsights, signal)}
+                      xKey="date"
+                      height={260}
+                      yLeftLabel={`R$ por ${signalName}`}
+                      metrics={[{ key: 'costPerSignal', label: `R$ por ${signalName}`, color: isDark ? '#c5a028' : '#b45309', type: 'area', yAxisId: 'left', formatter: (v: number) => formatCurrency(v) }]}
                       isDark={isDark}
                     />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <CplTimelineChart data={cplData} isDark={isDark} />
-            )}
+                  )}
+                </>
+              );
+            })()}
           </motion.div>
 
           {/* Cliques no Link (Meta) × Conversas Iniciadas (Meta) — substitui "Distribuição por
