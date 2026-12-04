@@ -115,11 +115,21 @@ export interface Ga4ChannelRow {
   engagementRate: number
 }
 
+export interface Ga4CityRow {
+  city: string
+  country: string
+  sessions: number
+  users: number
+}
+
 export interface Ga4AudienceSummary {
   propertyId: string
   totalSessions: number
   avgEngagementRate: number
+  totalUsers: number
+  totalPageViews: number
   byChannel: Ga4ChannelRow[]
+  byCity: Ga4CityRow[]
 }
 
 /**
@@ -128,22 +138,29 @@ export interface Ga4AudienceSummary {
  * chama decide como degradar (ver `getGa4AudienceSummary` abaixo, que nunca lança, só
  * `available:false`).
  */
-async function runGa4Report(propertyId: string, startDate: string, endDate: string): Promise<Ga4AudienceSummary> {
+async function runGa4Request(propertyId: string, body: unknown): Promise<any> {
   const token = await getGa4ServiceAccountToken()
   const resp = await fetch(`https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      dateRanges: [{ startDate, endDate }],
-      dimensions: [{ name: 'sessionDefaultChannelGroup' }],
-      metrics: [{ name: 'sessions' }, { name: 'engagementRate' }],
-    }),
+    body: JSON.stringify(body),
   })
   if (!resp.ok) {
     throw new Error(`GA4 Data API error (${resp.status}): ${await resp.text()}`)
   }
-  const json = await resp.json()
-  const byChannel: Ga4ChannelRow[] = (json.rows ?? []).map((r: any) => ({
+  return resp.json()
+}
+
+async function runGa4Report(propertyId: string, startDate: string, endDate: string): Promise<Ga4AudienceSummary> {
+  const dateRanges = [{ startDate, endDate }]
+
+  // 1) Por canal de origem (sessões e engajamento)
+  const channelJson = await runGa4Request(propertyId, {
+    dateRanges,
+    dimensions: [{ name: 'sessionDefaultChannelGroup' }],
+    metrics: [{ name: 'sessions' }, { name: 'engagementRate' }],
+  })
+  const byChannel: Ga4ChannelRow[] = (channelJson.rows ?? []).map((r: any) => ({
     channel: r.dimensionValues?.[0]?.value ?? 'Unknown',
     sessions: Number(r.metricValues?.[0]?.value ?? 0),
     engagementRate: Number(r.metricValues?.[1]?.value ?? 0),
@@ -152,7 +169,32 @@ async function runGa4Report(propertyId: string, startDate: string, endDate: stri
   const avgEngagementRate = totalSessions > 0
     ? byChannel.reduce((sum, c) => sum + c.engagementRate * c.sessions, 0) / totalSessions
     : 0
-  return { propertyId, totalSessions, avgEngagementRate, byChannel }
+
+  // 2) Totais de usuários e visualizações de página (sem dimensão = uma linha agregada)
+  const totalsJson = await runGa4Request(propertyId, {
+    dateRanges,
+    metrics: [{ name: 'activeUsers' }, { name: 'screenPageViews' }],
+  })
+  const totalsRow = totalsJson.rows?.[0]?.metricValues ?? []
+  const totalUsers = Number(totalsRow[0]?.value ?? 0)
+  const totalPageViews = Number(totalsRow[1]?.value ?? 0)
+
+  // 3) Origem geográfica: top 10 cidades (com país), ordenadas por sessões
+  const cityJson = await runGa4Request(propertyId, {
+    dateRanges,
+    dimensions: [{ name: 'country' }, { name: 'city' }],
+    metrics: [{ name: 'sessions' }, { name: 'activeUsers' }],
+    orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
+    limit: 10,
+  })
+  const byCity: Ga4CityRow[] = (cityJson.rows ?? []).map((r: any) => ({
+    country: r.dimensionValues?.[0]?.value ?? '',
+    city: r.dimensionValues?.[1]?.value ?? 'Desconhecida',
+    sessions: Number(r.metricValues?.[0]?.value ?? 0),
+    users: Number(r.metricValues?.[1]?.value ?? 0),
+  }))
+
+  return { propertyId, totalSessions, avgEngagementRate, totalUsers, totalPageViews, byChannel, byCity }
 }
 
 export type Ga4AudienceResult =

@@ -20,7 +20,10 @@ interface Ga4AudienceResult {
   summary?: {
     totalSessions: number;
     avgEngagementRate: number;
+    totalUsers: number;
+    totalPageViews: number;
     byChannel: { channel: string; sessions: number; engagementRate: number }[];
+    byCity: { city: string; country: string; sessions: number; users: number }[];
   };
 }
 
@@ -63,29 +66,51 @@ export function Ga4AudienceWidget({ isDark, clientId, startDate, endDate, cardBa
         </div>
       ) : !result.summary ? null : (
         <>
-          <div className="flex flex-col sm:flex-row gap-2 mb-4">
-            <div className={cn('flex-1 p-3 rounded-xl', isDark ? 'bg-sky-500/10' : 'bg-sky-50')}>
-              <p className={cn('text-[10px] font-black uppercase tracking-wider', isDark ? 'text-sky-400' : 'text-sky-600')}>Sessões</p>
-              <p className="text-lg font-black">{formatNumber(result.summary.totalSessions)}</p>
-            </div>
-            <div className={cn('flex-1 p-3 rounded-xl', isDark ? 'bg-emerald-500/10' : 'bg-emerald-50')}>
-              <p className={cn('text-[10px] font-black uppercase tracking-wider', isDark ? 'text-emerald-400' : 'text-emerald-600')}>Taxa de Engajamento</p>
-              <p className="text-lg font-black">{formatPercent(result.summary.avgEngagementRate * 100)}</p>
-            </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mb-4">
+            {[
+              { label: 'Usuários', value: formatNumber(result.summary.totalUsers), box: isDark ? 'bg-violet-500/10' : 'bg-violet-50', label2: isDark ? 'text-violet-400' : 'text-violet-600' },
+              { label: 'Sessões', value: formatNumber(result.summary.totalSessions), box: isDark ? 'bg-sky-500/10' : 'bg-sky-50', label2: isDark ? 'text-sky-400' : 'text-sky-600' },
+              { label: 'Visualizações', value: formatNumber(result.summary.totalPageViews), box: isDark ? 'bg-amber-500/10' : 'bg-amber-50', label2: isDark ? 'text-amber-400' : 'text-amber-600' },
+              { label: 'Taxa de Engajamento', value: formatPercent(result.summary.avgEngagementRate * 100), box: isDark ? 'bg-emerald-500/10' : 'bg-emerald-50', label2: isDark ? 'text-emerald-400' : 'text-emerald-600' },
+            ].map(k => (
+              <div key={k.label} className={cn('p-3 rounded-xl', k.box)}>
+                <p className={cn('text-[10px] font-black uppercase tracking-wider', k.label2)}>{k.label}</p>
+                <p className={cn('text-lg font-black', tx)}>{k.value}</p>
+              </div>
+            ))}
           </div>
-          {result.summary.byChannel.length > 0 && (
-            <div className="space-y-1.5">
-              {result.summary.byChannel
-                .slice()
-                .sort((a, b) => b.sessions - a.sessions)
-                .map(c => (
-                  <div key={c.channel} className="flex items-center justify-between text-xs">
-                    <span className={txMuted}>{c.channel}</span>
-                    <span className={cn('font-bold', tx)}>{formatNumber(c.sessions)} sessões</span>
-                  </div>
-                ))}
-            </div>
-          )}
+
+          <div className="grid lg:grid-cols-2 gap-4">
+            {result.summary.byChannel.length > 0 && (
+              <div>
+                <p className={cn('text-[10px] font-black uppercase tracking-wider mb-2', txMuted)}>Origem do tráfego</p>
+                <div className="space-y-1.5">
+                  {result.summary.byChannel
+                    .slice()
+                    .sort((a, b) => b.sessions - a.sessions)
+                    .map(c => (
+                      <div key={c.channel} className="flex items-center justify-between text-xs">
+                        <span className={txMuted}>{c.channel}</span>
+                        <span className={cn('font-bold', tx)}>{formatNumber(c.sessions)} sessões</span>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+            {result.summary.byCity.length > 0 && (
+              <div>
+                <p className={cn('text-[10px] font-black uppercase tracking-wider mb-2', txMuted)}>De onde vieram os acessos</p>
+                <div className="space-y-1.5">
+                  {result.summary.byCity.map(c => (
+                    <div key={`${c.country}-${c.city}`} className="flex items-center justify-between text-xs">
+                      <span className={txMuted}>{c.city}{c.country ? ` · ${c.country}` : ''}</span>
+                      <span className={cn('font-bold', tx)}>{formatNumber(c.sessions)} sessões</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </>
       )}
     </div>
