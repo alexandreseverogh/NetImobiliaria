@@ -63,16 +63,24 @@ export async function GET(request: NextRequest) {
       return NextResponse.json([]);
     }
 
-    // Compute em paralelo, falha silenciosa por campanha
-    const results = await Promise.allSettled(
-      campaigns.map(c =>
-        computeAnticipation(
-          c.id,
-          payload.tenantId!,
-          c.clientId ?? null,
-        ),
-      ),
-    );
+    // Compute com concorrência limitada, falha silenciosa por campanha. Antes disparava todas
+    // ao mesmo tempo: cada cálculo faz ~5 consultas, então 20 campanhas enfileiravam ~100
+    // consultas no pool de 10 conexões e as últimas estouravam o connectionTimeout (30s).
+    const ANTICIPATION_CONCURRENCY = 3;
+    const results: PromiseSettledResult<any>[] = new Array(campaigns.length);
+    let nextIndex = 0;
+    const worker = async () => {
+      while (nextIndex < campaigns.length) {
+        const i = nextIndex++;
+        const c = campaigns[i];
+        try {
+          results[i] = { status: 'fulfilled', value: await computeAnticipation(c.id, payload.tenantId!, c.clientId ?? null) };
+        } catch (reason) {
+          results[i] = { status: 'rejected', reason };
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(ANTICIPATION_CONCURRENCY, campaigns.length) }, worker));
 
     const data = results
       .filter((r): r is PromiseFulfilledResult<any> => r.status === 'fulfilled')

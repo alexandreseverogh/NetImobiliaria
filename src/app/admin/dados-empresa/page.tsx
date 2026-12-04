@@ -4,6 +4,8 @@ import {
   getSettings, updateSettings,
   getMetaIdentity, updateMetaIdentity,
   type MetaIdentitySettings,
+  getGa4Settings, updateGa4Settings,
+  type Ga4Settings,
 } from '@/lib/marketing-api';
 import { adminFetch } from '@/lib/auth/adminFetch';
 import {
@@ -18,6 +20,8 @@ import {
   ShieldCheckIcon,
   EyeIcon,
   EyeSlashIcon,
+  ChartBarIcon,
+  EnvelopeIcon,
 } from '@heroicons/react/24/outline';
 import { cn } from '@/lib/marketing-utils';
 import { UpdateGuard } from '@/components/admin/PermissionGuard';
@@ -332,6 +336,96 @@ function MetaIdentitySection() {
   );
 }
 
+// ─── Google Analytics (GA4) — Fase 6, docs/PLANO_DASHBOARD_3_CAMADAS.md ───────────────────────
+
+function Ga4Section() {
+  const [data, setData] = useState<Ga4Settings>({ website: '', ga4PropertyId: '', serviceAccountEmail: null });
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    getGa4Settings().then(d => { setData(d); setLoaded(true); }).catch(() => setLoaded(true));
+  }, []);
+
+  async function handleSave() {
+    setSaving(true); setSaved(false); setError('');
+    try {
+      await updateGa4Settings({ ga4PropertyId: data.ga4PropertyId });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (e: any) {
+      setError(e?.response?.data?.error || 'Erro ao salvar');
+    } finally { setSaving(false); }
+  }
+
+  if (!loaded) return (
+    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-8 flex items-center justify-center">
+      <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-gold-premium" />
+    </div>
+  );
+
+  return (
+    <SectionCard icon={ChartBarIcon} title="Google Analytics (GA4)" description="Audiência do site — sessões, engajamento, origem de tráfego">
+      {!data.website ? (
+        <p className="text-xs text-amber-600 bg-amber-50 border border-amber-100 rounded-xl p-3">
+          Cadastre o <strong>Website / Site da Empresa</strong> acima antes de conectar o Google Analytics.
+        </p>
+      ) : (
+        <>
+          <IdentityField icon={ChartBarIcon} label="Property ID (GA4)" value={data.ga4PropertyId}
+            onChange={v => setData(d => ({ ...d, ga4PropertyId: v }))} placeholder="Ex: 123456789"
+            hint="Número da propriedade GA4 do seu site — não confundir com o Measurement ID (G-XXXXXXX)."
+            badge={{ text: 'Opcional', color: 'bg-gray-100 text-gray-500' }} status={data.ga4PropertyId.trim() ? 'ok' : 'empty'} />
+
+          {data.serviceAccountEmail ? (
+            <div className="bg-gray-50 rounded-xl p-4">
+              <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5 flex items-center gap-1.5">
+                <EnvelopeIcon className="h-3.5 w-3.5" /> Passo necessário no Google Analytics
+              </p>
+              <p className="text-xs text-gray-600 leading-relaxed">
+                Em <strong>Administrador → Acesso à propriedade</strong>, adicione este e-mail como{' '}
+                <strong>Visualizador</strong>:{' '}
+                <code className="bg-white border border-gray-200 rounded-lg px-2 py-0.5 text-xs font-mono text-gray-700">
+                  {data.serviceAccountEmail}
+                </code>
+              </p>
+            </div>
+          ) : (
+            <p className="text-xs text-gray-400 bg-gray-50 rounded-xl p-3">
+              Integração GA4 ainda não disponível nesta instância da plataforma — o Property ID fica salvo
+              e pronto para quando ela for ativada.
+            </p>
+          )}
+
+          <div className="flex items-center gap-3 pt-1 border-t border-gray-50">
+            <UpdateGuard resource={RESOURCE}>
+              <button
+                onClick={handleSave}
+                disabled={saving}
+                className="px-6 py-2.5 bg-gold-premium text-navy-dark text-xs font-black uppercase tracking-widest rounded-xl hover:brightness-110 active:scale-95 transition-all disabled:opacity-50"
+              >
+                {saving ? 'Salvando...' : 'Salvar Google Analytics'}
+              </button>
+            </UpdateGuard>
+            {saved && (
+              <span className="flex items-center gap-1.5 text-xs font-black text-emerald-600">
+                <CheckCircleIcon className="h-4 w-4" /> Salvo com sucesso
+              </span>
+            )}
+            {error && (
+              <span className="flex items-center gap-1.5 text-xs font-black text-red-500">
+                <XCircleIcon className="h-4 w-4" /> {error}
+              </span>
+            )}
+          </div>
+        </>
+      )}
+    </SectionCard>
+  );
+}
+
 // ─── WhatsApp — provider + credencial tenant-wide + config do App (Embedded Signup) ───────────
 
 function WhatsAppCloudSection({ selected, setSelected }: { selected: string; setSelected: (p: string) => void }) {
@@ -603,6 +697,7 @@ export default function DadosEmpresaPage() {
             <>
               <TechSettingsSection />
               <MetaIdentitySection />
+              <Ga4Section />
             </>
           )}
 

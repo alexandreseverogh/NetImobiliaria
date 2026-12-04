@@ -35,6 +35,9 @@ RUN npx prisma generate --schema=prisma/schema.marketing.prisma
 # Heap do Node fixado explicitamente — sem isso, o build já derrubou o processo com
 # "JavaScript heap out of memory" num ambiente de teste com pouca RAM disponível pro
 # container; runners de CI comuns (ex.: GitHub Actions, 7GB) suportam esse valor com folga.
+# NEXT_PUBLIC_* é embutida no bundle em build time: precisa chegar como ARG
+ARG NEXT_PUBLIC_APP_URL=
+ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
 ENV NODE_OPTIONS=--max-old-space-size=4096
 RUN npm run build
 

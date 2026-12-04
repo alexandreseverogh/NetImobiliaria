@@ -17,6 +17,8 @@ import { motion } from 'framer-motion';
 
 type Quadrant = 'oceano-azul' | 'saturado' | 'vigiar' | 'ponto-morto';
 
+interface RadarRegion { geoCode: string; geoName: string; score: number }
+
 interface RadarAngle {
   angle:           string;
   label:           string;
@@ -25,6 +27,7 @@ interface RadarAngle {
   quadrant:        Quadrant | null;
   spend?:          number;
   exogenousSource: 'db' | 'unavailable';
+  topRegions?:     RadarRegion[];
 }
 
 interface SegmentRadar {
@@ -139,6 +142,11 @@ function CustomTooltip({ active, payload, isDark }: any) {
           {q.icon} {q.label}
         </p>
       )}
+      {angle.topRegions && angle.topRegions.length > 0 && (
+        <p className="mt-1.5 text-xs" style={{ color: isDark ? '#64748b' : '#94a3b8' }}>
+          🗺️ {angle.topRegions.map(r => r.geoName).join(', ')}
+        </p>
+      )}
     </div>
   );
 }
@@ -209,17 +217,41 @@ function QuadrantPanel({ seg, isDark }: { seg: SegmentRadar; isDark: boolean }) 
               <span className="text-sm">{cfg.icon}</span>
               <span className="text-xs font-semibold tracking-wide" style={{ color: theme.text }}>{cfg.label}</span>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {angles.map(a => (
-                <span key={a.angle} className="text-xs px-2 py-0.5 rounded-full font-medium"
-                  style={{
-                    background: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.7)',
-                    color: isDark ? '#e2e8f0' : '#1e293b', border: `1px solid ${theme.border}`,
-                  }}>
-                  {a.label}
-                </span>
-              ))}
-            </div>
+            {q === 'oceano-azul' ? (
+              // Fase 7 — dimensão geográfica: só o Oceano Azul (onde a decisão real é "entrar
+              // ou não nesse ângulo") ganha a região mais forte como sub-linha; os outros 3
+              // quadrantes continuam no mesmo flex-wrap de sempre, sem essa informação extra.
+              <div className="space-y-1.5">
+                {angles.map(a => (
+                  <div key={a.angle}>
+                    <span className="text-xs px-2 py-0.5 rounded-full font-medium inline-block"
+                      style={{
+                        background: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.7)',
+                        color: isDark ? '#e2e8f0' : '#1e293b', border: `1px solid ${theme.border}`,
+                      }}>
+                      {a.label}
+                    </span>
+                    {a.topRegions && a.topRegions.length > 0 && (
+                      <p className="text-[11px] mt-0.5 pl-1" style={{ color: textMuted }}>
+                        🗺️ Mais forte em {a.topRegions.map(r => r.geoName).join(', ')}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {angles.map(a => (
+                  <span key={a.angle} className="text-xs px-2 py-0.5 rounded-full font-medium"
+                    style={{
+                      background: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.7)',
+                      color: isDark ? '#e2e8f0' : '#1e293b', border: `1px solid ${theme.border}`,
+                    }}>
+                    {a.label}
+                  </span>
+                ))}
+              </div>
+            )}
           </motion.div>
         );
       })}
@@ -376,7 +408,7 @@ export function DemandRadar({ isDark = true, clientId, segmentId, periodDays = 3
       const params = new URLSearchParams({ periodDays: String(periodDays) });
       if (clientId)  params.set('clientId',  String(clientId));
       if (segmentId) params.set('segmentId', String(segmentId));
-      const token = typeof window !== 'undefined' ? (localStorage.getItem('admin_auth_token') ?? '') : '';
+      const token = typeof window !== 'undefined' ? (localStorage.getItem('admin-auth-token') ?? '') : '';
       const res = await fetch(`/api/admin/campanhas/dashboard/demand-radar?${params}`, {
         headers: { Authorization: `Bearer ${token}` },
       });

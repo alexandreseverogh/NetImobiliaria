@@ -1,0 +1,51 @@
+# Override de TESTE LOCAL em modo produção para o serviço `app`.
+# Uso (sempre com o compose base):
+#   docker compose -f docker-compose.yml -f docker-compose.localprod.yml up -d --build app
+#
+# Diferenças em relação ao dev (docker-compose.yml, serviço app):
+#   - imagem de produção (Dockerfile.prod): `next build` + `node server.js`, sem watcher
+#   - sem bind mount do código e sem volumes anônimos de node_modules/.next
+#   - sem polling de arquivos (WATCHPACK/CHOKIDAR), que consumia CPU o tempo todo
+#   - banco acessado pela rede interna do Docker (db:5432), sem o proxy de porta do Windows
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+      args:
+        NEXT_PUBLIC_APP_URL: http://localhost:3002
+    image: netimob-app:localprod
+    container_name: netimobiliaria-app
+    volumes: !reset []
+    command: !reset null
+    environment: !override
+      DB_HOST: db
+      DB_PORT: "5432"
+      # Rede interna do Docker, sem SSL no Postgres (o pool liga SSL por padrão se não houver DB_SSL=false)
+      DB_SSL: "false"
+      MARKETING_DATABASE_URL: postgresql://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@db:5432/${DB_NAME:-net_imobiliaria}
+      CRON_SECRET: ${CRON_SECRET:-dev-cron-secret-local}
+      NODE_ENV: production
+      NEXT_TELEMETRY_DISABLED: "1"
+      HEALTHCHECK_DB: "true"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_local_pass}
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minio_default_pass}
+      S3_BUCKET: ${S3_BUCKET_LOCAL:-net-imobiliaria}
+      S3_REGION: us-east-1
+      S3_FORCE_PATH_STYLE: "true"
+      CDN_URL: http://localhost:9000/net-imobiliaria
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10

@@ -1079,4 +1079,10 @@ UPDATE public.system_features
  WHERE slug = 'master-aprovacoes-agente'
    AND url = '/admin/master/aprovacoes';
 
+-- ===== migration-2026-12-04-cta-submission-lead-index.sql =====
+-- Índice composto para a consulta de leads de campanha (leadEvents.ts). Aditivo e idempotente.
+CREATE INDEX IF NOT EXISTS idx_cta_submission_tenant_campaign_lead
+  ON campanhasmarketingdigital."CtaSubmission" (tenant_id, campaign_id, created_at)
+  WHERE lead_uuid IS NOT NULL;
+
 COMMIT;

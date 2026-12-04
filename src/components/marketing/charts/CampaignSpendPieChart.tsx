@@ -42,12 +42,14 @@ export function CampaignSpendPieChart({
   }
 
   const total = campaignSpendData.reduce((s, c) => s + c.value, 0);
+  // Fatias só para quem gastou no período; a legenda abaixo lista todas as campanhas.
+  const slices = campaignSpendData.filter(c => c.value > 0);
 
   return (
     <>
       <ResponsiveContainer width="100%" height={220}>
         <PieChart>
-          <Pie data={campaignSpendData} dataKey="value" nameKey="name"
+          <Pie data={slices} dataKey="value" nameKey="name"
             cx="50%" cy="50%" outerRadius={90} innerRadius={38}
             paddingAngle={3}
             labelLine={false}
@@ -67,7 +69,7 @@ export function CampaignSpendPieChart({
                 </text>
               );
             }}>
-            {campaignSpendData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
+            {slices.map((entry, i) => <Cell key={i} fill={entry.color} />)}
           </Pie>
           <Tooltip {...tooltipCss} formatter={(v: any) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
         </PieChart>
@@ -80,9 +82,15 @@ export function CampaignSpendPieChart({
             <span className={cn('text-[10px] font-semibold shrink-0', isDark ? 'text-slate-400' : 'text-slate-500')}>
               {total > 0 ? ((d.value / total) * 100).toFixed(0) : 0}%
             </span>
-            <span className={cn('text-[10px] font-bold shrink-0 min-w-[64px] text-right', isDark ? 'text-slate-200' : 'text-slate-800')}>
-              R$ {d.value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </span>
+            {d.value > 0 ? (
+              <span className={cn('text-[10px] font-bold shrink-0 min-w-[64px] text-right', isDark ? 'text-slate-200' : 'text-slate-800')}>
+                R$ {d.value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            ) : (
+              <span className={cn('text-[10px] shrink-0 min-w-[64px] text-right italic', isDark ? 'text-slate-500' : 'text-slate-400')}>
+                sem gasto
+              </span>
+            )}
           </div>
         ))}
         {campaignSpendData.length > 1 && (
