@@ -84,8 +84,8 @@ const QUADRANT_CONFIG: Record<Quadrant, {
   },
   'ponto-morto': {
     label: 'Ponto Morto', icon: '😴',
-    dark:  { bg: 'rgba(100,116,139,0.08)', border: 'rgba(100,116,139,0.25)', text: '#94a3b8' },
-    light: { bg: 'rgba(100,116,139,0.06)', border: 'rgba(100,116,139,0.15)', text: '#64748b' },
+    dark:  { bg: 'rgba(251,146,60,0.08)', border: 'rgba(251,146,60,0.30)', text: '#fb923c' },
+    light: { bg: 'rgba(251,146,60,0.06)', border: 'rgba(234,88,12,0.25)', text: '#ea580c' },
   },
 };
 
@@ -223,13 +223,13 @@ function RadarGuide({ isDark }: { isDark: boolean }) {
         </li>
       </ul>
       <p className={`mt-2 ${textMuted}`}>
-        <strong className={textStrong}>Resultados das suas campanhas:</strong> estão na lista abaixo do gráfico, com o valor investido em reais e o número de cada tema.
+        <strong className={textStrong}>Resultados das suas campanhas:</strong> estão no painel à direita. Cada tema mostra quanto você investiu em reais, a porcentagem do seu total e, ao lado, <strong className={textStrong}>Procura · Presença</strong>.
       </p>
       <p className={`mt-1 ${textMuted}`}>
-        <strong className={textStrong}>Ponto morto:</strong> temas com pouca procura e pouco investimento, ou seja, o canto mais próximo do centro. Estão agrupados na seção "Ponto morto" da lista.
+        <strong className={textStrong}>Ponto morto (laranja):</strong> temas com pouca procura e pouco investimento seu. No gráfico, o nome desses temas aparece em laranja. No painel, ficam na seção "Ponto Morto".
       </p>
       <p className={`mt-1 ${textMuted}`}>
-        Números acima de 50 são considerados altos. Cada tema cai em um quadrante conforme esse critério.
+        <strong className={textStrong}>sem investimento</strong> quer dizer que nenhuma campanha sua gastou nesse tema no período. <strong className={textStrong}>Procura · Presença</strong> (ex.: 62 · 0): 62 é o interesse do mercado no Google (0 a 100); 0 é a sua presença nesse tema. Números acima de 50 são considerados altos.
       </p>
     </div>
   );
