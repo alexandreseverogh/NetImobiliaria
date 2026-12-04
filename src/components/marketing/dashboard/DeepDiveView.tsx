@@ -12,7 +12,6 @@ import { CampaignMapWidget } from '@/components/marketing/CampaignMapWidget';
 import { SparklesIcon, ClockIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
 import { ExecuteGuard } from '@/components/admin/PermissionGuard';
 import { BriefingCard } from '@/components/marketing/dashboard/BriefingCard';
-import { PlanoCalibracao } from '@/components/marketing/dashboard/PlanoCalibracao';
 import { WinningAngleChip } from '@/components/marketing/WinningAngleChip';
 import { TrackingHealthWidget } from '@/components/marketing/TrackingHealthWidget';
 import { HelpHint } from '@/components/marketing/DashboardHelpModal';
@@ -246,11 +245,6 @@ export function DeepDiveView({
           </div>
         </div>
 
-        {briefings.length > 0 && (
-          <div className="mb-5">
-            <PlanoCalibracao briefings={briefings} isDark={isDark} />
-          </div>
-        )}
         {briefings.length > 0
           ? (
             <div className="space-y-5">

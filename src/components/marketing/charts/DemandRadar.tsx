@@ -269,13 +269,13 @@ function QuadrantPanel({ seg, isDark }: { seg: SegmentRadar; isDark: boolean }) 
             <p className="text-[11px] font-medium mb-2" style={{ color: theme.text }}>{explain.action}</p>
 
             <div className="space-y-1">
-              <div className={`grid grid-cols-[1fr_118px_112px] gap-3 text-[10px] uppercase tracking-wide ${textMuted}`}>
+              <div className={`grid grid-cols-[minmax(0,1fr)_92px_80px] gap-2 text-[10px] uppercase tracking-wide ${textMuted}`}>
                 <span>Tema</span>
                 <span className="text-right">Investido</span>
                 <span className="text-right">Procura · Presença</span>
               </div>
               {angles.map(a => (
-                <div key={a.angle} className="grid grid-cols-[1fr_118px_112px] gap-3 items-center py-1.5 text-xs"
+                <div key={a.angle} className="grid grid-cols-[minmax(0,1fr)_92px_80px] gap-2 items-center py-1.5 text-xs"
                   style={{ borderTop: `1px solid ${rowBorder}` }}>
                   <div>
                     <span className="font-medium" style={{ color: isDark ? '#e2e8f0' : '#1e293b' }}>{a.label}</span>

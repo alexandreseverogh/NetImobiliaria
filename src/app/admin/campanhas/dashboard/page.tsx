@@ -63,6 +63,7 @@ import { CommandCenterView } from '@/components/marketing/dashboard/CommandCente
 import { AnalyticsView } from '@/components/marketing/dashboard/AnalyticsView';
 import { CreativesPerformanceView } from '@/components/marketing/dashboard/CreativesPerformanceView';
 import { DeepDiveView } from '@/components/marketing/dashboard/DeepDiveView';
+import { PlanoCalibracao } from '@/components/marketing/dashboard/PlanoCalibracao';
 import { GoogleAdsView } from '@/components/marketing/dashboard/GoogleAdsView';
 import { SegmentationView } from '@/components/marketing/dashboard/SegmentationView';
 import { Ga4AudienceWidget } from '@/components/marketing/dashboard/Ga4AudienceWidget';
@@ -875,6 +876,14 @@ function DashboardPage() {
             onNavigateDeepDive={() => setActiveLayer('DEEP_DIVE')}
             onNavigateAnalytics={() => setActiveLayer('ANALYTICS')}
           />
+        )}
+
+        {/* Plano de calibração em destaque: as ações que o administrador deve tomar, acima das
+            abas (não escondido dentro da Inteligência Profunda). */}
+        {briefings.length > 0 && (
+          <div className="mt-8">
+            <PlanoCalibracao briefings={briefings} isDark={isDark} />
+          </div>
         )}
 
         {/* ── Layer Navigation (Tabs) + Consultar Campanhas ── */}
