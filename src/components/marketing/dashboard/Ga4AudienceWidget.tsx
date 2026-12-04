@@ -81,9 +81,9 @@ export function Ga4AudienceWidget({ isDark, clientId, startDate, endDate, cardBa
           </div>
 
           <div className="grid lg:grid-cols-2 gap-4">
-            {result.summary.byChannel.length > 0 && (
-              <div>
-                <p className={cn('text-[10px] font-black uppercase tracking-wider mb-2', txMuted)}>Origem do tráfego</p>
+            <div>
+              <p className={cn('text-[10px] font-black uppercase tracking-wider mb-2', txMuted)}>Origem do tráfego</p>
+              {result.summary.byChannel.length > 0 ? (
                 <div className="space-y-1.5">
                   {result.summary.byChannel
                     .slice()
@@ -95,11 +95,13 @@ export function Ga4AudienceWidget({ isDark, clientId, startDate, endDate, cardBa
                       </div>
                     ))}
                 </div>
-              </div>
-            )}
-            {result.summary.byCity.length > 0 && (
-              <div>
-                <p className={cn('text-[10px] font-black uppercase tracking-wider mb-2', txMuted)}>De onde vieram os acessos</p>
+              ) : (
+                <p className={cn('text-xs', txMuted)}>Sem visitas no período.</p>
+              )}
+            </div>
+            <div>
+              <p className={cn('text-[10px] font-black uppercase tracking-wider mb-2', txMuted)}>De onde vieram os acessos</p>
+              {result.summary.byCity.length > 0 ? (
                 <div className="space-y-1.5">
                   {result.summary.byCity.map(c => (
                     <div key={`${c.country}-${c.city}`} className="flex items-center justify-between text-xs">
@@ -108,8 +110,10 @@ export function Ga4AudienceWidget({ isDark, clientId, startDate, endDate, cardBa
                     </div>
                   ))}
                 </div>
-              </div>
-            )}
+              ) : (
+                <p className={cn('text-xs', txMuted)}>Sem visitas no período.</p>
+              )}
+            </div>
           </div>
         </>
       )}
