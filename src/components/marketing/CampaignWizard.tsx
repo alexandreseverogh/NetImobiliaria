@@ -351,6 +351,10 @@ export function CampaignWizard({ selectedImages: selectedImagesProp, onClose, on
     if (!form.headline.trim()) {
       errors.push({ field: 'headline', message: 'O título/headline é obrigatório.', step: 2 });
     }
+    // Ângulo obrigatório: sem ele a campanha nasce sem tema e não aparece no Radar de Demanda.
+    if (!form.declaredAngle) {
+      errors.push({ field: 'declaredAngle', message: 'Escolha o ângulo da comunicação.', step: 5 });
+    }
     if (form.creativeType === 'CAROUSEL') {
       // Cada cartão precisa do seu título (a Meta exibe o título de cada cartão)
       Array.from({ length: selectedImages.length }).forEach((_, i: number) => {
@@ -2221,9 +2225,8 @@ function StepObjective({ form, updateForm, autoFields, initiatives = [], temaOpt
       {/* FASE 14/18.2 — Ângulo de comunicação declarado (opcional, dirigido por segmento) */}
       <Section title="Ângulo da comunicação">
         <p className="text-sm text-gray-500 -mt-2 mb-2">
-          Opcional — qual a <span className="font-semibold text-gray-700">intenção estratégica</span> deste
-          criativo? Ajuda a plataforma a comparar quais ângulos convertem melhor.
-          Deixe em branco para a IA inferir a partir da imagem.
+          Obrigatório — qual a <span className="font-semibold text-gray-700">intenção estratégica</span> deste
+          criativo? É isso que permite comparar quais ângulos convertem melhor.
           {autoFields?.segmentName && (
             <span className="block mt-1 text-[11px] text-indigo-500 font-medium">
               Ângulos do segmento: {autoFields.segmentName}
@@ -2233,9 +2236,9 @@ function StepObjective({ form, updateForm, autoFields, initiatives = [], temaOpt
         <select
           value={form.declaredAngle || ''}
           onChange={e => updateForm({ declaredAngle: e.target.value })}
-          className={cn(inputCls, 'w-full max-w-sm')}
+          className={cn(inputCls, 'w-full max-w-sm', errors?.declaredAngle && showErrors && 'border-red-400')}
         >
-          <option value="">Deixe a IA inferir</option>
+          <option value="" disabled>Selecione um ângulo</option>
           {(autoFields?.allowedAngles?.length
             ? autoFields.allowedAngles.map((o: { slug: string; label: string }) => ({ value: o.slug, label: o.label }))
             : ANGLE_OPTIONS
@@ -2243,6 +2246,9 @@ function StepObjective({ form, updateForm, autoFields, initiatives = [], temaOpt
             <option key={o.value} value={o.value}>{o.label}</option>
           ))}
         </select>
+        {errors?.declaredAngle && showErrors && (
+          <p className="text-xs text-red-500 mt-1">{errors.declaredAngle}</p>
+        )}
       </Section>
 
       {/* Tema do ciclo de vendas — obrigatório e visível SOMENTE com o módulo de CRM contratado
