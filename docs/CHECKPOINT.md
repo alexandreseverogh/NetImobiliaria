@@ -208,6 +208,13 @@
 
 # CHECKPOINT — Estado Atual do Projeto
 
+> **📌 PENDÊNCIA — MERGE DAS BRANCHES DO WHATSAPP E DO DEPLOY (registrada em 2026-12-04):** duas branches ainda não estão na `main`, com trabalho de sessões anteriores:
+> (1) `feature/artemis9-whatsapp-inbound-media` (commit `96b111eb`): captura de mídia recebida pelo WhatsApp (áudio, imagem, vídeo, documento) pelo webhook da Evolution. **Conflita** com a `main` em `src/app/api/public/evolution/webhook/route.ts`, `src/lib/whatsapp/inboundProcessor.ts` e `docs/CHECKPOINT.md`. Exige revisão cuidadosa (o webhook é o caminho de produção das mensagens) e teste de recebimento com webhook simulado antes de subir.
+> (2) `fix/tracked-link-tenant-domain` (commit `0b7347df`): faz o `docker compose up` tolerar falha de healthcheck, para não esconder o log real do deploy. Altera o processo de deploy, por isso precisa de validação em staging.
+> Decisão do usuário: resolver depois, em sessão dedicada. Nada foi mesclado.
+>
+> **📌 PENDÊNCIA — migração GA4 fora do lote de deploy (registrada em 2026-12-04):** `prisma/migration-2026-12-03-ga4-config.sql` (colunas `ga4_property_id` em `tenants` e `clientes`) **não estava** em `prisma/deploy-batch-vps-pendente.sql`, violando a regra de lote. Foi aplicada manualmente no `prod_db` em 2026-12-04. Pendente: incluir no lote (idempotente) e aplicar no `staging_db`.
+
 > **⏰ PENDÊNCIA — TESTAR DEPOIS (registrada em 2026-11-14):** atualização da biblioteca `google-ads-api` de 24.1.0 para 25.1.0 (PR do Dependabot, branch `dependabot/npm_and_yarn/google-ads-api-25.1.0`). **NÃO foi mesclada na `main`** de propósito: a regra FASE 19.4 exige validação em staging antes. Passos: (1) aplicar a versão 25 em branch própria; (2) deploy manual em staging (`deploy.yml`, ambiente `staging`); (3) confirmar 1 sincronização real de campanha de teste sem erro; (4) só então mesclar na `main`. Decisão do usuário: testar depois.
 
 
