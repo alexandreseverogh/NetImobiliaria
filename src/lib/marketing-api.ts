@@ -419,6 +419,7 @@ export const generateBriefing = (
 
 // ─── Dashboard ───────────────────────────────────────────────────────────────
 export interface DeltaData {
+  conversationsStarted?: number;
   spend: number;
   clicks: number;
   impressions: number;

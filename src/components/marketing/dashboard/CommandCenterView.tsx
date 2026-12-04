@@ -187,9 +187,17 @@ export function CommandCenterView({
         <KpiCard isDark={isDark} label={signalKpi.label} value={formatNumber(signalKpi.count)} color={isDark ? 'text-indigo-400' : 'text-indigo-600'}
           tooltip={signalKpi.tooltip} />
         <KpiCard isDark={isDark} label={signalKpi.costLabel} value={signalKpi.cost !== null ? formatCurrencyCompact(signalKpi.cost) : '—'} fullValue={signalKpi.cost !== null ? formatCurrency(signalKpi.cost) : '—'} color={isDark ? 'text-teal-400' : 'text-teal-600'} tooltip={signalKpi.tooltip} />
-        <KpiCard isDark={isDark} label="Tendência de Sinais" value={d?.leads != null ? `${d.leads > 0 ? '↑' : d.leads < 0 ? '↓' : '→'} ${Math.abs(d.leads).toFixed(0)}%` : '—'}
-          color={d?.leads != null && d.leads > 0 ? 'text-emerald-500' : d?.leads != null && d.leads < 0 ? 'text-red-500' : (isDark ? 'text-slate-300' : 'text-slate-700')}
-          tooltip="Variação de Sinais de Interesse vs. o período anterior." />
+        {(() => {
+          // Mesmo sinal do card de cima: conversas iniciadas (Meta) quando existem; senão, leads.
+          const delta = useConversations ? d?.conversationsStarted : d?.leads;
+          const semBase = !data.currentPeriod.totals || (signalCount === 0 && !(delta && delta !== 0));
+          const valor = delta == null || semBase ? '—' : `${delta > 0 ? '↑' : delta < 0 ? '↓' : '→'} ${Math.abs(delta).toFixed(0)}%`;
+          return (
+            <KpiCard isDark={isDark} label="Tendência de Sinais" value={valor}
+              color={delta != null && delta > 0 ? 'text-emerald-500' : delta != null && delta < 0 ? 'text-red-500' : (isDark ? 'text-slate-300' : 'text-slate-700')}
+              tooltip={`Variação de ${useConversations ? 'conversas iniciadas' : 'sinais de interesse'} vs. o período anterior.`} />
+          );
+        })()}
         <KpiCard isDark={isDark} label="Campanhas Ativas" value={String(activeCampaigns)} color={isDark ? 'text-emerald-400' : 'text-emerald-600'} />
       </div>
 
