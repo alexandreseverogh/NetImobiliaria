@@ -78,19 +78,31 @@ async function getSegmentEndogenous(
   const result = new Map<string, { score: number; spend: number }>();
   const clientFilter = clientId && clientId !== 'own' && clientId !== 'all' ? clientId : null;
 
+  // Ângulo efetivo = declared_angle ?? ângulo Vision mais recente ?? 'unknown' (mesmo critério do
+  // painel de ângulos em angleInsightsService), para campanhas sem ângulo declarado entrarem no radar.
   const { rows } = await pool.query(
-    `SELECT COALESCE(c.declared_angle, 'unknown') AS angle,
-            COALESCE(SUM(i.spend), 0)             AS spend,
-            COUNT(DISTINCT c.id)                  AS campaigns
+    `SELECT COALESCE(c.declared_angle, latest_vision.angle, 'unknown') AS angle,
+            COALESCE(SUM(i.spend), 0)                                  AS spend,
+            COUNT(DISTINCT c.id)                                       AS campaigns
      FROM ${S}."Campaign" c
      LEFT JOIN public.clientes cl ON cl.uuid = c.client_id
      LEFT JOIN public.tenants  t  ON t.id    = c.tenant_id
+     LEFT JOIN (
+       SELECT DISTINCT ON (ca.campaign_id)
+         ca.campaign_id,
+         cra.angle
+       FROM ${S}."CreativeAsset" ca
+       JOIN ${S}."CreativeAnalysis" cra ON cra.asset_id = ca.id
+       WHERE cra.angle IS NOT NULL
+         AND ca.tenant_id = $1::uuid
+       ORDER BY ca.campaign_id, cra.analyzed_at DESC
+     ) latest_vision ON latest_vision.campaign_id = c.id
      LEFT JOIN ${S}."Insight"  i
        ON i."campaignId" = c.id AND i.date >= NOW() - ($2 * INTERVAL '1 day')
      WHERE c.tenant_id = $1::uuid
        AND ( cl.segment_id = $3::uuid OR (c.client_id IS NULL AND t.segment_id = $3::uuid) )
        AND ($4::uuid IS NULL OR c.client_id = $4::uuid)
-     GROUP BY angle`,
+     GROUP BY 1`,
     [tenantId, periodDays, segmentId, clientFilter],
   );
 
