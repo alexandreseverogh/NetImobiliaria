@@ -111,3 +111,88 @@ export async function fetchSegmentAngleScores(segmentId: string): Promise<AngleT
 
   return results;
 }
+
+/**
+ * Fase 7 — dimensão geográfica (docs/PLANO_DASHBOARD_3_CAMADAS.md). Mesma fonte
+ * (`google-trends-api`), capacidade diferente: `interestByRegion` com resolução 'REGION'
+ * devolve o interesse por estado dentro do Brasil pro mesmo termo — real, não mockado,
+ * nunca inventa estado sem dado. Só o termo PRIMÁRIO de cada ângulo (não todos os termos)
+ * pra não dobrar o custo do cron já rate-limitado.
+ */
+export interface RegionScore { geoCode: string; geoName: string; score: number }
+export interface AngleRegionScore {
+  angle:   string;
+  label:   string;
+  term:    string;
+  regions: RegionScore[];
+  source:  'trends' | 'unavailable';
+  error?:  string;
+}
+
+async function fetchTermRegions(term: string): Promise<{ regions: RegionScore[]; error?: string }> {
+  try {
+    const startTime = new Date(Date.now() - DAYS_BACK * 24 * 60 * 60 * 1000);
+    const endTime = new Date();
+
+    const raw: string = await googleTrends.interestByRegion({
+      keyword: term, geo: GEO, resolution: 'REGION', startTime, endTime, hl: LOCALE,
+    });
+
+    const json = JSON.parse(raw);
+    const rows: any[] = json?.default?.geoMapData ?? [];
+    const regions: RegionScore[] = rows
+      .map((r: any) => ({
+        geoCode: String(r?.geoCode ?? ''),
+        geoName: String(r?.geoName ?? r?.geoCode ?? ''),
+        score: Number(r?.value?.[0] ?? 0),
+      }))
+      .filter(r => r.geoCode && r.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5);
+
+    if (regions.length === 0) return { regions: [], error: 'empty_region_data' };
+    return { regions };
+  } catch (err: any) {
+    const msg: string = err?.message ?? String(err);
+    const reason = msg.includes('429') ? 'rate_limited'
+      : msg.includes('403')            ? 'forbidden'
+      : msg.includes('not valid JSON') ? 'html_response'
+      : 'fetch_error';
+    return { regions: [], error: reason };
+  }
+}
+
+/**
+ * Busca a distribuição geográfica real (por estado, BR) do termo primário de cada ângulo
+ * de um segmento. Mesmo delay entre chamadas de `fetchSegmentAngleScores`, pra respeitar o
+ * mesmo rate-limit do Google — roda só no cron diário, nunca num caminho de leitura.
+ */
+export async function fetchSegmentAngleRegions(segmentId: string): Promise<AngleRegionScore[]> {
+  const terms = await getSegmentSearchTerms(segmentId);
+  if (terms.length === 0) return [];
+
+  // Mesma convenção já usada em fetchSegmentAngleScores: o 1º termo de cada ângulo (ordenado
+  // por weight DESC na query) é o primário — aqui usamos só ele, nunca todos os termos.
+  const primaryByAngle = new Map<string, { label: string; term: string }>();
+  for (const t of terms) {
+    if (!primaryByAngle.has(t.angle)) primaryByAngle.set(t.angle, { label: t.label, term: t.term });
+  }
+
+  const results: AngleRegionScore[] = [];
+  const entries = Array.from(primaryByAngle.entries());
+
+  for (let i = 0; i < entries.length; i++) {
+    const [angle, { label, term }] = entries[i];
+    const { regions, error } = await fetchTermRegions(term);
+    results.push({
+      angle, label, term,
+      regions,
+      source: regions.length > 0 ? 'trends' : 'unavailable',
+      error,
+    });
+    const isLast = i === entries.length - 1;
+    if (!isLast) await new Promise(res => setTimeout(res, REQUEST_DELAY_MS));
+  }
+
+  return results;
+}

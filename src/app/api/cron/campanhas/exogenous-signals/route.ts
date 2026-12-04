@@ -22,14 +22,15 @@ export async function POST(request: NextRequest) {
 
   try {
     const { listActiveSegments } = await import('@/lib/intelligence/segmentResolver');
-    const { fetchSegmentAngleScores } = await import('@/lib/marketing/services/exogenousTrendsService');
+    const { fetchSegmentAngleScores, fetchSegmentAngleRegions } = await import('@/lib/marketing/services/exogenousTrendsService');
     const pool = (await import('@/lib/database/connection')).default;
 
     const segments = await listActiveSegments();
     const client = await pool.connect();
 
     let totalUpserted = 0;
-    const perSegment: { segment: string; upserted: number; failed: number }[] = [];
+    let totalRegionsUpserted = 0;
+    const perSegment: { segment: string; upserted: number; failed: number; regionsUpserted: number }[] = [];
 
     try {
       for (const seg of segments) {
@@ -56,11 +57,40 @@ export async function POST(request: NextRequest) {
         }
         await client.query('COMMIT');
 
-        perSegment.push({ segment: seg.slug, upserted: real.length, failed });
+        // Fase 7 — dimensão geográfica real (por estado, BR), best-effort: nunca derruba o
+        // sinal nacional (já commitado acima) se a chamada de região falhar/for rate-limited.
+        let regionsUpserted = 0;
+        try {
+          const angleRegions = await fetchSegmentAngleRegions(seg.id);
+          await client.query('BEGIN');
+          for (const ar of angleRegions) {
+            for (const r of ar.regions) {
+              await client.query(
+                `INSERT INTO campanhasmarketingdigital.exogenous_signals
+                   (segment_id, angle, signal_date, score, raw_values, term_used, geo, source)
+                 VALUES ($1::uuid, $2, $3::date, $4, $5::jsonb, $6, $7, 'trends')
+                 ON CONFLICT (segment_id, angle, signal_date, geo)
+                 DO UPDATE SET
+                   score      = EXCLUDED.score,
+                   raw_values = EXCLUDED.raw_values,
+                   term_used  = EXCLUDED.term_used`,
+                [seg.id, ar.angle, today, r.score, JSON.stringify({ geoName: r.geoName }), ar.term, r.geoCode],
+              );
+              regionsUpserted++;
+            }
+          }
+          await client.query('COMMIT');
+        } catch (regionErr: any) {
+          try { await client.query('ROLLBACK'); } catch { /* ignore */ }
+          console.warn(`[exogenous-signals] regiões falharam pro segmento ${seg.slug}:`, regionErr?.message ?? regionErr);
+        }
+        totalRegionsUpserted += regionsUpserted;
+
+        perSegment.push({ segment: seg.slug, upserted: real.length, failed, regionsUpserted });
       }
 
       // Invalida cache do dia se houve dados novos
-      if (totalUpserted > 0) {
+      if (totalUpserted > 0 || totalRegionsUpserted > 0) {
         await client.query(
           `DELETE FROM campanhasmarketingdigital.demand_radar_cache WHERE cache_date = $1::date`,
           [today],
@@ -74,9 +104,9 @@ export async function POST(request: NextRequest) {
     }
 
     const elapsedMs = Date.now() - startedAt;
-    console.log(`[exogenous-signals] ${totalUpserted} sinais salvos em ${elapsedMs}ms`, JSON.stringify(perSegment));
+    console.log(`[exogenous-signals] ${totalUpserted} sinais + ${totalRegionsUpserted} regiões salvos em ${elapsedMs}ms`, JSON.stringify(perSegment));
 
-    return NextResponse.json({ ok: true, date: today, totalUpserted, perSegment, elapsedMs });
+    return NextResponse.json({ ok: true, date: today, totalUpserted, totalRegionsUpserted, perSegment, elapsedMs });
   } catch (err: any) {
     console.error('[exogenous-signals] Erro crítico:', err?.message ?? err);
     return NextResponse.json(

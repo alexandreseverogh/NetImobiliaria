@@ -1,3 +1,53 @@
+> **Atualizado em:** 2026-12-03 — **`docs/PLANO_DASHBOARD_3_CAMADAS.md` (dashboard de
+> Campanhas) encerrado: Fases 0-7 concluídas e testadas com dado real, Fase 8 (checklist de
+> contrato) parcial.** Nasceu de preocupação do usuário com o dashboard virando "cockpit de
+> supersônico" — reestruturado em 3 camadas (Pulso/Decisão/Investigação) + GA4 + Trends
+> ampliado (ver seções anteriores deste arquivo pras Fases 0-5; aqui só o fechamento, Fases
+> 6-8, feito nesta sessão de continuação).
+>
+> **Fase 6 (GA4):** config em `/admin/dados-empresa`, widget "Audiência do Site" na lente
+> Segmentação, serviço reaproveitando o MESMO service account já usado pelo Google Calendar
+> (zero recurso Google novo). Testado nos 3 estados reais de degradação (sem site, sem
+> property, property inexistente) + confirmado por script isolado (fora do Next.js) que a
+> cadeia JWT-bearer→token→`runReport` chega de verdade ao Google (`403 SERVICE_DISABLED`,
+> não erro local — a API GA4 Data só não está habilitada nesse projeto Google Cloud).
+> Pendência real, externa: nenhuma property GA4 real conectada nesta instância.
+>
+> **Fase 7 (Trends ampliado):** (a) oportunidades "oceano azul" do Radar de Demanda agora
+> promovem pro feed de Camada 2 (`fromRadarAngle`, novo domínio `'demanda'`, CTA que troca de
+> camada via `navigateAction:'deep-dive'` — mecanismo novo e genérico pra isso). (b) dimensão
+> geográfica real adicionada: `google-trends-api` também expõe `interestByRegion` (interesse
+> por estado do Brasil) — cron persiste os estados reais na MESMA tabela `exogenous_signals`
+> (campo `geo` já fazia parte da chave única desde a FASE 18.1, zero migração nova), radar e
+> feed mostram "Mais forte em São Paulo, Minas Gerais" etc. **Achado real corrigido ANTES de
+> testar:** a leitura do score nacional precisou de `AND geo='BR'` explícito, senão ficaria
+> ambígua com as novas linhas regionais na mesma tabela/data. Testado ao vivo com dado real
+> (tenant "Net Imobiliária", segmento Imobiliário, ângulo "Localização Premium") — baseline
+> confirmado limpo antes de inserir, depois `exogenous:78` (nacional, não contaminado pelos
+> scores regionais maiores) + `topRegions` corretos na ordem certa; `fromRadarAngle` testado
+> isolado via `ts-node` com o objeto EXATO devolvido pela API. Demográfico/psicográfico:
+> investigado e descartado — `google-trends-api` não expõe essa granularidade em nenhum
+> endpoint seu (limitação da fonte, não falta de esforço); documentado no plano pra nunca
+> reabrir essa pergunta sem essa resposta pronta.
+>
+> **Fase 8 (checklist de contrato) — fechada com dado real, depois do usuário reiniciar Docker
+> Desktop + dev server.** O timeout anterior em `/dashboard/full` não era o servidor travado —
+> era parâmetro errado meu no 1º teste (`periodDays`, que essa rota não aceita; a rota real usa
+> `startDate`/`endDate`). Reconfirmado sequencialmente (não em paralelo) com o tenant real
+> "Marketing Digital" (30 campanhas, 3 redes, 2 segmentos): breakdown multi-rede real
+> (`spendByNetwork`/`cplByNetwork` corretos, CPL honesto só onde há lead real) · Farol —
+> domínio "mercado" dispara de verdade (7 ângulos oceano-azul reais), "fadiga"/"leilão"
+> confirmados não disparando agora (estado real, não bug) · feed de Camada 2 com as 4 fontes
+> disparando juntas de verdade no mesmo tenant/período (57 aiInsights reais + funnelBottleneck
+> real `BOF` + hookSaturation real `saturationAlert:true` + os mesmos 7 ângulos do radar).
+> Único ponto que permanece externo: nenhuma property GA4 real nesta instância (mesma classe
+> de pendência externa já documentada pra Google Ads/TikTok). Dado/token de teste removido.
+>
+> `npx tsc --noEmit`: zero erros novos em qualquer arquivo tocado nas Fases 6-8 (baseline
+> pré-existente de 4 erros, nenhum relacionado). Todo dado de teste (exogenous_signals,
+> demand_radar_cache, tokens JWT de teste, scripts scratch) removido/revertido, confirmado via
+> SQL. Plano arquivado em `docs/PLANO_DASHBOARD_3_CAMADAS.md`, seção Fase 8.
+
 > **Atualizado em:** 2026-12-01 — Aba "SEGMENTAÇÃO": faixa etária "Unknown" aparecia crua em
 > inglês no heatmap Idade × gênero (print real do usuário, produção/VPS). **Não é bug de dado
 > nosso** — é a própria Meta sinalizando que não conseguiu classificar a idade daquele grupo de
@@ -181,7 +231,7 @@
 >
 > **Atualizado em 2026-07-27 — Criativos em vídeo, Fase 1 (armazenamento e metadados) EM ANDAMENTO.** Plano aprovado (Fase 0 decidida: upload direto ao S3/MinIO em partes; miniatura robusta e amigável; limites da Meta; vídeo único; importação salva o arquivo; alertas com bloqueio e aviso). Feito até aqui: migração `migration-2026-07-27-creative-video.sql` (colunas `duration_seconds`, `meta_video_id`, `upload_status`, `upload_id` em `CreativeAsset`, aplicada localmente 2x); regras de validação (`src/lib/marketing/video/videoRules.ts`); upload multipart (`src/lib/storage/s3-multipart.ts`); rotas `criativos/video/{init,part,complete,abort}`. Pendente da Fase 1: teste ponta a ponta contra o MinIO local. Próximas fases: wizard (2), envio à Meta (3), dashboard (4), testes (5). **Pendência de infraestrutura:** `S3_PUBLIC_ENDPOINT` precisa existir no ambiente de produção (endereço que o navegador alcança) e o CORS do bucket é aplicado na primeira iniciação.
 >
-> **⚠️ DEPLOY VPS — banco pendente:** inclui também `mensageria.sla_policies.continuity_target_min` (migração 2026-11-19, SLA de continuidade). Rodar `prisma/deploy-batch-vps-pendente.sql` em prod_db e staging_db ANTES do código (idempotente, testado 2x). Cobre tudo desde 2026-11-06 (inclui `leads_staging.dono_user_id`, 2026-11-13, e `mensageria.conversations` com conversa única aberta por contato+inbox, 2026-11-17 — mescla as duplicadas existentes antes de criar o índice único; e, no mesmo dia, bola de atendimento em `mensageria.conversations` (`bola_com`/`bola_desde`) + parâmetros de auditoria de resolução por segmento em `system_benchmarks`, migração `migration-2026-11-17-mensageria-bola-resolucao-auditoria.sql`). Confirmar pré-requisito: migração 2026-11-05 (metric-catalog cascade) já na VPS.
+> **⚠️ DEPLOY VPS — banco pendente:** inclui também o índice `idx_cta_submission_tenant_campaign_lead` (migração 2026-12-04, consulta de leads de campanha; medido com EXPLAIN ANALYZE). Inclui também `mensageria.sla_policies.continuity_target_min` (migração 2026-11-19, SLA de continuidade). Rodar `prisma/deploy-batch-vps-pendente.sql` em prod_db e staging_db ANTES do código (idempotente, testado 2x). Cobre tudo desde 2026-11-06 (inclui `leads_staging.dono_user_id`, 2026-11-13, e `mensageria.conversations` com conversa única aberta por contato+inbox, 2026-11-17 — mescla as duplicadas existentes antes de criar o índice único; e, no mesmo dia, bola de atendimento em `mensageria.conversations` (`bola_com`/`bola_desde`) + parâmetros de auditoria de resolução por segmento em `system_benchmarks`, migração `migration-2026-11-17-mensageria-bola-resolucao-auditoria.sql`). Confirmar pré-requisito: migração 2026-11-05 (metric-catalog cascade) já na VPS.
 >
 > **Atualizado em:** 2026-11-12 — Ficha do lead no CRM: histórico unificado (mensagens em balão, atividades editáveis/excluíveis com tipo/ícone/cor, visitas com ícone de calendário); foto do contato no card do Kanban; seção "Informações do Lead" com campos realçados.
 

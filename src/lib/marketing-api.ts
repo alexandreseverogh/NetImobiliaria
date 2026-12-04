@@ -273,6 +273,19 @@ export const updateMetaIdentity = (data: {
   website?: string;
 }) => api.put('/settings/meta-identity', data).then(r => r.data);
 
+// Fase 6 (docs/PLANO_DASHBOARD_3_CAMADAS.md) — config GA4 do tenant.
+export interface Ga4Settings {
+  website: string;
+  ga4PropertyId: string;
+  serviceAccountEmail: string | null;
+}
+
+export const getGa4Settings = (): Promise<Ga4Settings> =>
+  api.get('/settings/ga4').then(r => r.data);
+
+export const updateGa4Settings = (data: { ga4PropertyId: string }) =>
+  api.put('/settings/ga4', data).then(r => r.data);
+
 
 export const searchInterests = (q: string) =>
   api.get('/meta/targeting/interests', { params: { q } }).then(r => r.data);

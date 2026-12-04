@@ -15,6 +15,8 @@ const S = 'campanhasmarketingdigital';
 
 export type Quadrant = 'oceano-azul' | 'saturado' | 'vigiar' | 'ponto-morto';
 
+export interface RadarRegion { geoCode: string; geoName: string; score: number }
+
 export interface RadarAngle {
   angle:           string;          // angle_slug
   label:           string;
@@ -23,6 +25,9 @@ export interface RadarAngle {
   quadrant:        Quadrant | null;
   spend?:          number;
   exogenousSource: 'db' | 'unavailable';
+  /** Fase 7 — dimensão geográfica real (por estado, BR), vazio quando o cron ainda não
+   *  capturou região pra esse ângulo (nunca inventado). */
+  topRegions?:     RadarRegion[];
 }
 
 export interface SegmentRadar {
@@ -117,7 +122,9 @@ async function getSegmentEndogenous(
 }
 
 /**
- * Exógeno mais recente por ângulo de um segmento (de exogenous_signals).
+ * Exógeno mais recente por ângulo de um segmento (de exogenous_signals). SEMPRE geo='BR' —
+ * desde a Fase 7, a mesma tabela também guarda linhas por estado (geo='BR-SP' etc); sem esse
+ * filtro, `DISTINCT ON` poderia pegar o score de uma região qualquer em vez do nacional.
  */
 async function getSegmentExogenous(segmentId: string): Promise<Map<string, number>> {
   const map = new Map<string, number>();
@@ -125,7 +132,7 @@ async function getSegmentExogenous(segmentId: string): Promise<Map<string, numbe
     const { rows } = await pool.query(
       `SELECT DISTINCT ON (angle) angle, score
        FROM ${S}.exogenous_signals
-       WHERE segment_id = $1::uuid
+       WHERE segment_id = $1::uuid AND geo = 'BR'
        ORDER BY angle, signal_date DESC`,
       [segmentId],
     );
@@ -136,22 +143,58 @@ async function getSegmentExogenous(segmentId: string): Promise<Map<string, numbe
   return map;
 }
 
+/**
+ * Fase 7 — top regiões reais (por estado, BR) mais recentes por ângulo de um segmento.
+ * Lê só o que o cron já persistiu — nunca chama a API do Google num caminho de leitura.
+ */
+async function getSegmentTopRegions(segmentId: string): Promise<Map<string, RadarRegion[]>> {
+  const map = new Map<string, RadarRegion[]>();
+  try {
+    const { rows } = await pool.query(
+      `WITH latest AS (
+         SELECT angle, MAX(signal_date) AS max_date
+         FROM ${S}.exogenous_signals
+         WHERE segment_id = $1::uuid AND geo <> 'BR'
+         GROUP BY angle
+       )
+       SELECT es.angle, es.geo, es.score, es.raw_values->>'geoName' AS geo_name
+       FROM ${S}.exogenous_signals es
+       JOIN latest l ON l.angle = es.angle AND l.max_date = es.signal_date
+       WHERE es.segment_id = $1::uuid AND es.geo <> 'BR'
+       ORDER BY es.angle, es.score DESC`,
+      [segmentId],
+    );
+    for (const r of rows) {
+      const list = map.get(r.angle) ?? [];
+      if (list.length < 3) {
+        list.push({ geoCode: r.geo, geoName: r.geo_name ?? r.geo, score: Number(r.score) });
+        map.set(r.angle, list);
+      }
+    }
+  } catch {
+    /* non-fatal — mesma disciplina do exógeno nacional: sem dado ainda, nunca inventa */
+  }
+  return map;
+}
+
 async function computeOneSegmentRadar(
   seg: ScopeSegment,
   tenantId: string,
   periodDays: number,
   clientId?: string | null,
 ): Promise<SegmentRadar> {
-  const [angles, endoMap, exoMap] = await Promise.all([
+  const [angles, endoMap, exoMap, regionsMap] = await Promise.all([
     getSegmentAngles(seg.id),
     getSegmentEndogenous(tenantId, seg.id, periodDays, clientId),
     getSegmentExogenous(seg.id),
+    getSegmentTopRegions(seg.id),
   ]);
 
   const radarAngles: RadarAngle[] = angles.map(a => {
     const endo = endoMap.get(a.slug);
     const endogenous = endo?.score ?? 0;
     const exogenous = exoMap.has(a.slug) ? exoMap.get(a.slug)! : null;
+    const topRegions = regionsMap.get(a.slug);
     return {
       angle: a.slug,
       label: a.label,
@@ -160,6 +203,7 @@ async function computeOneSegmentRadar(
       quadrant: classifyQuadrant(endogenous, exogenous),
       spend: endo?.spend,
       exogenousSource: exogenous !== null ? 'db' : 'unavailable',
+      ...(topRegions && topRegions.length > 0 ? { topRegions } : {}),
     };
   });
 

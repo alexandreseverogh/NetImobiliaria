@@ -196,10 +196,26 @@ export async function GET(request: NextRequest) {
     // Achado 2026-07-21: antes cada métrica desta rota tinha sua PRÓPRIA query só com
     // WHATSAPP_CLICK, causando o card de KPI "Leads" mostrar um número diferente do
     // comparativo cplByNetwork na MESMA resposta. Agora tudo deriva do mesmo array de eventos.
+    // Só os campos que o cálculo e a tela de fato leem. Antes o findMany trazia todas as colunas
+    // (incl. JSON de breakdowns/custom_metrics, ~60 colunas) pra cada linha de cada período.
+    // Os ctr/cpc/cpm gravados NÃO entram: a tela recalcula essas taxas a partir das somas.
+    const insightSelect = {
+      campaignId: true,
+      date: true,
+      spend: true,
+      impressions: true,
+      clicks: true,
+      reach: true,
+      conversions: true,
+      metaLinkClicks: true,
+      metaConversationsStarted: true,
+    } as const;
+
     const [currentInsights, prevInsights, currentLeadEvents, prevLeadEvents] = await Promise.all([
-      prisma.insight.findMany({ where: insightWhere, orderBy: { date: 'desc' } }),
+      prisma.insight.findMany({ where: insightWhere, orderBy: { date: 'desc' }, select: insightSelect }),
       prisma.insight.findMany({
         where: prevInsightWhere,
+        select: insightSelect,
       }),
       getLeadEvents(payload.tenantId, { campaignIds, startDate, endDate }),
       getLeadEvents(payload.tenantId, { campaignIds, startDate: prevStart, endDate: prevEnd }),

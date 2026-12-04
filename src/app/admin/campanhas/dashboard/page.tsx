@@ -65,6 +65,7 @@ import { CreativesPerformanceView } from '@/components/marketing/dashboard/Creat
 import { DeepDiveView } from '@/components/marketing/dashboard/DeepDiveView';
 import { GoogleAdsView } from '@/components/marketing/dashboard/GoogleAdsView';
 import { SegmentationView } from '@/components/marketing/dashboard/SegmentationView';
+import { Ga4AudienceWidget } from '@/components/marketing/dashboard/Ga4AudienceWidget';
 import { SegmentationInsightsPanel } from '@/components/marketing/dashboard/SegmentationInsightsPanel';
 
 /** Intervalo efetivo da segmentação: datas explícitas, ou atalho (N dias até hoje). */
@@ -125,7 +126,10 @@ function DashboardPage() {
   const [isDark, setIsDark]                 = useState(true); // dark by default
   // PARTE D1 — "GOOGLE" deixou de ser uma aba paralela; rede agora é filtro (ver networkFilter
   // abaixo). As 3 camadas de profundidade voltam a ser o único eixo de navegação.
-  const [activeLayer, setActiveLayer]       = useState<'COMMAND' | 'ANALYTICS' | 'DEEP_DIVE' | 'CREATIVES' | 'SEGMENTATION'>('COMMAND');
+  // Fase 4 (docs/PLANO_DASHBOARD_3_CAMADAS.md) — "COMMAND" deixou de ser uma aba: Camada 1/2
+  // (CommandCenterView/SegmentDashboard) agora renderiza sempre, acima do switcher. activeLayer
+  // só governa as 4 lentes de Camada 3 (Investigação) restantes.
+  const [activeLayer, setActiveLayer]       = useState<'COMMAND' | 'ANALYTICS' | 'DEEP_DIVE' | 'CREATIVES' | 'SEGMENTATION'>('ANALYTICS');
 
   const [dateRange, setDateRange]           = useState(''); // sem período padrão: dados só após escolha explícita
   const [startDate, setStartDate]           = useState('');
@@ -136,7 +140,6 @@ function DashboardPage() {
   // atividade real (ou foram criadas) dentro de AGENT_INSIGHT_RECENCY_DAYS; toggle
   // "Mostrar campanhas encerradas" reexibe tudo sem sair da tela. Nunca afeta cálculo
   // nenhum — só o que aparece como opção no <select>.
-  const [showEndedCampaigns, setShowEndedCampaigns] = useState(false);
   const [objectiveFilter, setObjectiveFilter]   = useState('');
   const [statusFilter, setStatusFilter]         = useState('');
   const [adSetFilter, setAdSetFilter]           = useState('');
@@ -426,13 +429,10 @@ function DashboardPage() {
   const adSets    = data?.adSets || [];
   // isVigente ausente (undefined) nunca deve esconder uma campanha — só false explícito
   // some por padrão. Cobre resposta antiga sem o campo ainda / degrada pra "mostra tudo".
-  const endedCampaignsCount = campaigns.filter(c => c.isVigente === false).length;
-  // A campanha já selecionada nunca some da lista, mesmo que deixe de ser vigente entre
-  // um carregamento e outro — sem isso o <select> ficaria com um value sem option
-  // correspondente (rótulo em branco, ainda filtrando por trás, confuso).
-  const campaignDropdownOptions = showEndedCampaigns
-    ? campaigns
-    : campaigns.filter(c => c.isVigente !== false || c.id === selectedCampaign);
+  // O dropdown lista TODAS as campanhas do escopo (inclusive as sem gasto no período), pra
+  // que nenhuma fique invisível pro filtro — o antigo filtro de "vigente" escondia campanhas
+  // reais que já apareciam em "Onde está o Dinheiro?".
+  const campaignDropdownOptions = campaigns;
   // PARTE D1 — Google "está no escopo" quando o usuário filtrou por ela explicitamente, ou
   // quando não há filtro de rede (Todas) e existe dado real de Google no período. Controla o
   // drill-down de Search Terms/IS dentro da Inteligência Profunda (não é mais aba paralela).
@@ -485,14 +485,15 @@ function DashboardPage() {
   // Agrega gasto real (insights) por campanha, em ordem decrescente
   const campaignSpendData = (() => {
     const insights = data?.currentPeriod.insights || [];
-    const spendMap = new Map<string, number>();
+    // Todas as campanhas do escopo entram, inclusive as sem gasto no período (valor 0), para a
+    // legenda bater com a lista "Onde está o Dinheiro?". A pizza só desenha fatias > 0.
+    const spendMap = new Map<string, number>(campaigns.map(c => [c.id, 0]));
     for (const ins of insights) {
       const id = (ins as any).campaignId as string;
       spendMap.set(id, (spendMap.get(id) || 0) + Number((ins as any).spend || 0));
     }
     const campaignMap = new Map(campaigns.map(c => [c.id, c.name]));
     return Array.from(spendMap.entries())
-      .filter(([, v]) => v > 0)
       .sort(([, a], [, b]) => b - a)
       .map(([id, spend], i) => ({
         name: campaignMap.get(id) || id.slice(0, 8),
@@ -729,17 +730,6 @@ function DashboardPage() {
             <div className="flex-1 min-w-[140px]">
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <label className={`block text-[10px] font-black uppercase tracking-widest ${txFaint}`}>Campanha</label>
-                {endedCampaignsCount > 0 && (
-                  <label className={`flex items-center gap-1.5 text-[10px] font-semibold cursor-pointer ${txFaint}`}>
-                    <input
-                      type="checkbox"
-                      checked={showEndedCampaigns}
-                      onChange={e => setShowEndedCampaigns(e.target.checked)}
-                      className="rounded"
-                    />
-                    Mostrar encerradas ({endedCampaignsCount})
-                  </label>
-                )}
               </div>
               <select value={selectedCampaign} onChange={e => setSelectedCampaign(e.target.value)}
                 style={selectStyle} className={`${selectBase} w-full`}>
@@ -843,7 +833,15 @@ function DashboardPage() {
           </div>
         )}
 
-        {activeSegment && hasPeriod && isSegmentMode && activeLayer === 'COMMAND' && (
+        {/* ── Conteúdo — só exibe quando há segmento ativo e NÃO é modo segmento ── */}
+        {activeSegment && <>
+
+        {/* ══════════════════════════════════════════════════════════════
+            Camada 1 (Pulso) + Camada 2 (Decisão) — Fase 4: deixou de ser uma aba
+            selecionável ("Visão Executiva"), sempre visível acima do switcher de
+            Investigação. isSegmentMode decide qual dos dois (mutuamente exclusivos).
+        ══════════════════════════════════════════════════════════════ */}
+        {hasPeriod && isSegmentMode && (
           <SegmentDashboard
             segmentData={segmentDashData}
             loading={segmentDashLoading}
@@ -863,18 +861,31 @@ function DashboardPage() {
           />
         )}
 
-        {/* ── Conteúdo — só exibe quando há segmento ativo e NÃO é modo segmento ── */}
-        {activeSegment && <>
-        
+        {hasPeriod && !isSegmentMode && (
+          <CommandCenterView
+            isDark={isDark} loading={loading} data={data} aiInsights={aiInsights}
+            hookSaturation={hookSaturation} cardBase={cardBase} tx={tx} txMuted={txMuted} txFaint={txFaint}
+            cpl={cpl} hookRate={hookRate} hookRateBenchmarks={hookRateBenchmarks}
+            chartData={chartData} funnelData={funnelData7} periodLabel={periodLabel}
+            periodDays={effectivePeriodDays}
+            activeSegment={activeSegment} clientFilter={clientFilter}
+            segmentPeriodStart={segmentPeriodStart} segmentPeriodEnd={segmentPeriodEnd}
+            network={networkFilter || null}
+            campaignSpendData={campaignSpendData}
+            onNavigateDeepDive={() => setActiveLayer('DEEP_DIVE')}
+            onNavigateAnalytics={() => setActiveLayer('ANALYTICS')}
+          />
+        )}
+
         {/* ── Layer Navigation (Tabs) + Consultar Campanhas ── */}
-        <div className="flex items-center gap-3 mb-8 flex-wrap">
+        <div className="flex items-center gap-3 mb-8 mt-8 flex-wrap">
           {/* Saldo das redes — primeira informação da seção, à esquerda das abas */}
           {/* basis-full: ocupa a linha inteira, e os botões abaixo vão para a linha de baixo */}
           <AccountBalanceBanner isDark={isDark} compact className="basis-full" />
           {/* Consultar Campanhas — mesmo CampanhasModal de /admin/campanhas/nova, antecede
-              as 3 abas de visão; estilo neutro (não é um "layer" a mais) seguindo o mesmo
-              padrão visual do container das abas (fundo/borda tema-aware), com o acento
-              dourado único da página só no hover. */}
+              as abas de Investigação; estilo neutro (não é uma lente a mais) seguindo o
+              mesmo padrão visual do container das abas (fundo/borda tema-aware), com o
+              acento dourado único da página só no hover. */}
           <button
              onClick={() => setShowConsultarModal(true)}
              className={cn(
@@ -888,53 +899,38 @@ function DashboardPage() {
             Consultar Campanhas
           </button>
 
-          <div className="flex p-1 rounded-xl w-fit border transition-all" style={{ backgroundColor: isDark ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.8)', borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }}>
-            <button
-               onClick={() => setActiveLayer('COMMAND')}
-               className={cn('px-5 py-2 rounded-lg text-[11px] font-black uppercase tracking-widest transition-colors', activeLayer === 'COMMAND' ? 'bg-gold-premium text-navy-dark' : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'))}
-            >
-               Visão Executiva
-            </button>
-            <button
-               onClick={() => setActiveLayer('ANALYTICS')}
-               className={cn('px-5 py-2 rounded-lg text-[11px] font-black uppercase tracking-widest transition-colors', activeLayer === 'ANALYTICS' ? 'bg-gold-premium text-navy-dark' : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'))}
-            >
-               Análise de Dados
-            </button>
-            <button
-               onClick={() => setActiveLayer('DEEP_DIVE')}
-               className={cn('px-5 py-2 rounded-lg text-[11px] font-black uppercase tracking-widest transition-colors', activeLayer === 'DEEP_DIVE' ? 'bg-gold-premium text-navy-dark' : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'))}
-            >
-               Inteligência Profunda
-            </button>
-            <button
-               onClick={() => setActiveLayer('CREATIVES')}
-               className={cn('px-5 py-2 rounded-lg text-[11px] font-black uppercase tracking-widest transition-colors', activeLayer === 'CREATIVES' ? 'bg-gold-premium text-navy-dark' : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800'))}
-            >
-               Criativos
-            </button>
-            <button
-               onClick={() => setActiveLayer('SEGMENTATION')}
-               className={cn('px-5 py-2 rounded-lg text-[11px] font-black uppercase tracking-widest transition-colors', activeLayer === 'SEGMENTATION' ? 'bg-gold-premium text-navy-dark' : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'))}
-            >
-               Segmentação
-            </button>
+          <div className="flex items-center gap-3 flex-wrap">
+            <p className={cn('text-[10px] font-black uppercase tracking-[0.3em] shrink-0', isDark ? 'text-slate-600' : 'text-slate-400')}>
+              Investigação
+            </p>
+            <div className="flex p-1 rounded-xl w-fit border transition-all" style={{ backgroundColor: isDark ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.8)', borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }}>
+              <button
+                 onClick={() => setActiveLayer('ANALYTICS')}
+                 className={cn('px-5 py-2 rounded-lg text-[11px] font-black uppercase tracking-widest transition-colors', activeLayer === 'ANALYTICS' ? 'bg-gold-premium text-navy-dark' : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'))}
+              >
+                 Análise de Dados
+              </button>
+              <button
+                 onClick={() => setActiveLayer('DEEP_DIVE')}
+                 className={cn('px-5 py-2 rounded-lg text-[11px] font-black uppercase tracking-widest transition-colors', activeLayer === 'DEEP_DIVE' ? 'bg-gold-premium text-navy-dark' : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'))}
+              >
+                 Inteligência Profunda
+              </button>
+              <button
+                 onClick={() => setActiveLayer('CREATIVES')}
+                 className={cn('px-5 py-2 rounded-lg text-[11px] font-black uppercase tracking-widest transition-colors', activeLayer === 'CREATIVES' ? 'bg-gold-premium text-navy-dark' : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800'))}
+              >
+                 Criativos
+              </button>
+              <button
+                 onClick={() => setActiveLayer('SEGMENTATION')}
+                 className={cn('px-5 py-2 rounded-lg text-[11px] font-black uppercase tracking-widest transition-colors', activeLayer === 'SEGMENTATION' ? 'bg-gold-premium text-navy-dark' : (isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'))}
+              >
+                 Segmentação
+              </button>
+            </div>
           </div>
         </div>
-
-        {hasPeriod && activeLayer === 'COMMAND' && !isSegmentMode && (
-          <CommandCenterView
-            isDark={isDark} loading={loading} data={data} aiInsights={aiInsights}
-            hookSaturation={hookSaturation} cardBase={cardBase} tx={tx} txMuted={txMuted} txFaint={txFaint}
-            cpl={cpl} hookRate={hookRate} hookRateBenchmarks={hookRateBenchmarks}
-            chartData={chartData} funnelData={funnelData7} periodLabel={periodLabel}
-            periodDays={effectivePeriodDays}
-            activeSegment={activeSegment} clientFilter={clientFilter}
-            segmentPeriodStart={segmentPeriodStart} segmentPeriodEnd={segmentPeriodEnd}
-            network={networkFilter || null}
-            campaignSpendData={campaignSpendData}
-          />
-        )}
 
         {hasPeriod && activeLayer === 'ANALYTICS' && (
           <AnalyticsView 
@@ -956,8 +952,11 @@ function DashboardPage() {
             hookRate={hookRate}
             hookRateColor={hookRateColor}
             hookRateBenchmarks={hookRateBenchmarks}
+            periodDays={effectivePeriodDays}
+            network={networkFilter || null}
             clientFilter={clientFilter}
             loading={loading}
+            aiInsights={aiInsights}
           />
         )}
 
@@ -984,17 +983,30 @@ function DashboardPage() {
           const segStart = startDate && endDate ? startDate : iso(new Date(today.getTime() - (days - 1) * 86400000));
           const segEnd   = startDate && endDate ? endDate   : iso(today);
           return (
-            <SegmentationView
-              isDark={isDark}
-              cardBase={cardBase}
-              tx={tx}
-              txMuted={txMuted}
-              startDate={segStart}
-              endDate={segEnd}
-              segmentId={activeSegment ?? null}
-              clientId={clientFilter && clientFilter !== 'segment' ? clientFilter : null}
-              campaigns={(data?.campaigns ?? []).map(c => ({ id: c.id, name: c.name }))}
-            />
+            <div className="space-y-6">
+              {/* Fase 6 — Audiência do Site (GA4), decisão da implementação: fica aqui, não
+                  numa aba própria — mesmo tema de "quem está olhando" da Segmentação. */}
+              <Ga4AudienceWidget
+                isDark={isDark}
+                clientId={clientFilter && clientFilter !== 'segment' ? clientFilter : null}
+                startDate={segStart}
+                endDate={segEnd}
+                cardBase={cardBase}
+                tx={tx}
+                txMuted={txMuted}
+              />
+              <SegmentationView
+                isDark={isDark}
+                cardBase={cardBase}
+                tx={tx}
+                txMuted={txMuted}
+                startDate={segStart}
+                endDate={segEnd}
+                segmentId={activeSegment ?? null}
+                clientId={clientFilter && clientFilter !== 'segment' ? clientFilter : null}
+                campaigns={(data?.campaigns ?? []).map(c => ({ id: c.id, name: c.name }))}
+              />
+            </div>
           );
         })()}
 
@@ -1622,23 +1634,6 @@ function SegmentDashboard({
             Nenhum sinal de antecipação detectado nas campanhas ativas do segmento.
           </p>
         )}
-
-        {/* Radar de Demanda + Geolocalização — restrito ao segmento selecionado */}
-        <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-          <DemandRadar
-            isDark={isDark}
-            clientId={undefined}
-            segmentId={segmentData?.segment?.id}
-            periodDays={periodDays}
-          />
-          <CampaignMapWidget
-            isDark={isDark}
-            clientId={segmentData?.segment?.id ? undefined : null}
-            segmentId={segmentData?.segment?.id}
-            startDate={startDate}
-            endDate={endDate}
-          />
-        </div>
       </FarolSection>
 
       {/* ── TRACKING HEALTH — por cliente ──────────────────────────────────── */}

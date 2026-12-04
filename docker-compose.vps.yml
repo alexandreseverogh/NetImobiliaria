@@ -153,6 +153,7 @@ services:
       # Cron & Campanhas Marketing
       CRON_SECRET: ${PROD_CRON_SECRET}
       MARKETING_DATABASE_URL: "postgresql://${DB_USER:-postgres}:${PROD_DB_PASSWORD}@prod_db:5432/${PROD_DB_NAME:-net_imobiliaria}"
+      DB_POOL_MAX: ${PROD_DB_POOL_MAX:-20}
       # LLM
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -311,6 +312,7 @@ services:
       # Cron & Campanhas Marketing
       CRON_SECRET: ${STAGING_CRON_SECRET}
       MARKETING_DATABASE_URL: "postgresql://${DB_USER:-postgres}:${STAGING_DB_PASSWORD}@staging_db:5432/${STAGING_DB_NAME:-net_imobiliaria_staging}"
+      DB_POOL_MAX: ${STAGING_DB_POOL_MAX:-20}
       # LLM
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
