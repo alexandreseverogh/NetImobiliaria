@@ -260,6 +260,11 @@ export async function GET(request: NextRequest) {
       cpc: pctDelta(currentTotals.cpc, prevTotals.cpc),
       cpm: pctDelta(currentTotals.cpm, prevTotals.cpm),
       leads: pctDelta(currentLeadCount, prevLeadCount),
+      // Mesmo sinal do card "Conversas Iniciadas" (Meta), para a tendência bater com o número exibido.
+      conversationsStarted: pctDelta(
+        (currentInsights as any[]).reduce((s, i) => s + (i.metaConversationsStarted || 0), 0),
+        (prevInsights as any[]).reduce((s, i) => s + (i.metaConversationsStarted || 0), 0),
+      ),
     };
 
     const allAdSets = campaigns.flatMap(c => c.adSets.map((as_: any) => ({
