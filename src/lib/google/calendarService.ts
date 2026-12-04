@@ -68,7 +68,8 @@ async function getServiceAccountToken(): Promise<string> {
   const keyRaw = process.env.GOOGLE_SERVICE_ACCOUNT_KEY
   if (!keyRaw) throw new Error('GOOGLE_SERVICE_ACCOUNT_KEY não configurada')
 
-  const key = JSON.parse(keyRaw)
+  // Remove BOM (U+FEFF, comum em arquivos salvos no Windows) e espaços antes do parse.
+  const key = JSON.parse(keyRaw.replace(/^﻿/, '').trim())
 
   // JWT para Service Account (RS256)
   const now = Math.floor(Date.now() / 1000)
