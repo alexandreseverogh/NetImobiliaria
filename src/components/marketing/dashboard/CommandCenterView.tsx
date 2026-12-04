@@ -158,6 +158,25 @@ export function CommandCenterView({
     ...radarFeedItems,
   ]);
 
+  // Indicadores de interesse vindos da própria Meta (conversas iniciadas no WhatsApp e cliques no
+  // link). Não dependem do CRM nem da nossa captura. Usa conversas quando existirem no período;
+  // senão, cliques no link. O nome do card sempre diz qual sinal está sendo usado.
+  const metaConvs = data.metaSignals?.conversationsStarted ?? 0;
+  const metaLinkClicks = data.metaSignals?.linkClicks ?? 0;
+  const useConversations = metaConvs > 0;
+  const signalCount = useConversations ? metaConvs : metaLinkClicks;
+  const signalSpend = data.currentPeriod.totals.spend || 0;
+  const signalCost = signalCount > 0 ? signalSpend / signalCount : null;
+  const signalKpi = {
+    label: useConversations ? 'Conversas Iniciadas' : 'Cliques no Link',
+    costLabel: useConversations ? 'Custo por Conversa Iniciada' : 'Custo por Clique no Link',
+    count: signalCount,
+    cost: signalCost,
+    tooltip: useConversations
+      ? 'Conversas iniciadas no WhatsApp reportadas pela Meta. Não depende do CRM.'
+      : 'Cliques no link reportados pela Meta. Usado porque não há conversas iniciadas no período.',
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
 
@@ -165,9 +184,9 @@ export function CommandCenterView({
           docs/PLANO_DASHBOARD_3_CAMADAS.md). O detalhe completo (15 métricas + por campanha)
           vira um disclosure logo abaixo — 1 clique de distância, nunca escondido de vez. ── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <KpiCard isDark={isDark} label="Sinais de Interesse" helpTerm="Leads" value={formatNumber(data.currentPeriod.leadCount || 0)} delta={d?.leads} color={isDark ? 'text-indigo-400' : 'text-indigo-600'}
-          tooltip="Clique de WhatsApp (Meta) ou conversão reportada (Google) — sinal de engajamento real, não confirmação de que virou negócio." />
-        <KpiCard isDark={isDark} label="Custo por Sinal" helpTerm="CPL" value={cpl !== null ? formatCurrencyCompact(cpl) : '—'} fullValue={cpl !== null ? formatCurrency(cpl) : '—'} color={isDark ? 'text-teal-400' : 'text-teal-600'} />
+        <KpiCard isDark={isDark} label={signalKpi.label} value={formatNumber(signalKpi.count)} color={isDark ? 'text-indigo-400' : 'text-indigo-600'}
+          tooltip={signalKpi.tooltip} />
+        <KpiCard isDark={isDark} label={signalKpi.costLabel} value={signalKpi.cost !== null ? formatCurrencyCompact(signalKpi.cost) : '—'} fullValue={signalKpi.cost !== null ? formatCurrency(signalKpi.cost) : '—'} color={isDark ? 'text-teal-400' : 'text-teal-600'} tooltip={signalKpi.tooltip} />
         <KpiCard isDark={isDark} label="Tendência de Sinais" value={d?.leads != null ? `${d.leads > 0 ? '↑' : d.leads < 0 ? '↓' : '→'} ${Math.abs(d.leads).toFixed(0)}%` : '—'}
           color={d?.leads != null && d.leads > 0 ? 'text-emerald-500' : d?.leads != null && d.leads < 0 ? 'text-red-500' : (isDark ? 'text-slate-300' : 'text-slate-700')}
           tooltip="Variação de Sinais de Interesse vs. o período anterior." />
@@ -255,8 +274,18 @@ export function CommandCenterView({
                         <KpiCard isDark={isDark} label="Custo Médio/Dia" helpTerm="Custo Médio/Dia" value={c.avgDailySpend != null ? formatCurrencyCompact(c.avgDailySpend) : '—'} fullValue={c.avgDailySpend != null ? formatCurrency(c.avgDailySpend) : '—'} color={isDark ? 'text-slate-300' : 'text-slate-700'} tooltip="Gasto total da campanha (desde o início) ÷ Dias Rodando — ritmo médio de vida inteira, não do período filtrado." />
                         {stage === 'BOF' && (
                           <>
-                            <KpiCard isDark={isDark} label="Sinais de Interesse" helpTerm="Leads" value={formatNumber(m.leads)} color={isDark ? 'text-indigo-400' : 'text-indigo-600'} />
-                            <KpiCard isDark={isDark} label="Custo por Sinal" helpTerm="CPL" value={m.cpl !== null ? formatCurrencyCompact(m.cpl) : '—'} fullValue={m.cpl !== null ? formatCurrency(m.cpl) : '—'} color={isDark ? 'text-teal-400' : 'text-teal-600'} />
+                            {(() => {
+                              const sigC = data.metaSignalsByCampaign?.[c.id] ?? { linkClicks: 0, conversationsStarted: 0 };
+                              const useConvC = sigC.conversationsStarted > 0;
+                              const countC = useConvC ? sigC.conversationsStarted : sigC.linkClicks;
+                              const costC = countC > 0 ? (m.spend || 0) / countC : null;
+                              return (
+                                <>
+                                  <KpiCard isDark={isDark} label={useConvC ? 'Conversas Iniciadas' : 'Cliques no Link'} value={formatNumber(countC)} color={isDark ? 'text-indigo-400' : 'text-indigo-600'} />
+                                  <KpiCard isDark={isDark} label={useConvC ? 'Custo por Conversa Iniciada' : 'Custo por Clique no Link'} value={costC !== null ? formatCurrencyCompact(costC) : '—'} fullValue={costC !== null ? formatCurrency(costC) : '—'} color={isDark ? 'text-teal-400' : 'text-teal-600'} />
+                                </>
+                              );
+                            })()}
                           </>
                         )}
                         <KpiCard isDark={isDark} label="Custo/conversa" value={sigCpl !== null ? formatCurrencyCompact(sigCpl) : '—'} fullValue={sigCpl !== null ? formatCurrency(sigCpl) : '—'} color={isDark ? 'text-teal-400' : 'text-teal-600'} tooltip="Custo por conversa WhatsApp: gasto ÷ conversas iniciadas (sinal reportado pela Meta). Não é o custo por lead do CRM." />
@@ -290,25 +319,8 @@ export function CommandCenterView({
               : undefined
           }
         />
-        <KpiCard isDark={isDark} label="Sinais de Interesse" helpTerm="Leads" value={formatNumber(data.currentPeriod.leadCount || 0)} delta={d?.leads} color={isDark ? 'text-indigo-400' : 'text-indigo-600'}
-          tooltip="Clique de WhatsApp (Meta) ou conversão reportada (Google) — sinal de engajamento real, não confirmação de que virou negócio. Sem relação com o módulo de CRM."
-          breakdown={
-            data.leadsByNetwork && Object.keys(data.leadsByNetwork).length > 1
-              ? Object.entries(data.leadsByNetwork).map(([net, val]) => ({ label: networkLabel(net), value: formatNumber(val) }))
-              : undefined
-          }
-        />
-        <KpiCard isDark={isDark} label="Custo por Sinal" helpTerm="CPL" value={cpl !== null ? formatCurrencyCompact(cpl) : '—'} fullValue={cpl !== null ? formatCurrency(cpl) : '—'} color={isDark ? 'text-teal-400' : 'text-teal-600'}
-          breakdown={
-            data.cplByNetwork && Object.keys(data.cplByNetwork).length > 1
-              ? Object.entries(data.cplByNetwork).map(([net, v]) => ({
-                  label: networkLabel(net),
-                  value: v.cpl !== null ? formatCurrencyCompact(v.cpl) : '—',
-                }))
-              : undefined
-          }
-        />
-        <KpiCard isDark={isDark} label="Custo/conversa" value={data.metaSignals?.cpl != null ? formatCurrencyCompact(data.metaSignals.cpl) : '—'} fullValue={data.metaSignals?.cpl != null ? formatCurrency(data.metaSignals.cpl) : '—'} color={isDark ? 'text-teal-400' : 'text-teal-600'} tooltip="Custo por conversa WhatsApp: gasto Meta ÷ conversas iniciadas no WhatsApp (sinal reportado pela própria Meta). Não é o custo por lead do CRM." />
+        <KpiCard isDark={isDark} label={signalKpi.label} value={formatNumber(signalKpi.count)} color={isDark ? 'text-indigo-400' : 'text-indigo-600'} tooltip={signalKpi.tooltip} />
+        <KpiCard isDark={isDark} label={signalKpi.costLabel} value={signalKpi.cost !== null ? formatCurrencyCompact(signalKpi.cost) : '—'} fullValue={signalKpi.cost !== null ? formatCurrency(signalKpi.cost) : '—'} color={isDark ? 'text-teal-400' : 'text-teal-600'} tooltip={signalKpi.tooltip} />
         <KpiCard isDark={isDark} label="Impressões" helpTerm="Impressões" value={formatNumber(t.impressions || 0)} delta={d?.impressions} color={isDark ? 'text-blue-400' : 'text-blue-600'} />
         <KpiCard isDark={isDark} label="Alcance" helpTerm="Alcance" value={formatNumber(t.reach || 0)} delta={d?.reach} color={isDark ? 'text-cyan-400' : 'text-cyan-600'} />
         <KpiCard isDark={isDark} label="Cliques" helpTerm="Cliques" value={formatNumber(t.clicks || 0)} delta={d?.clicks} color={isDark ? 'text-emerald-400' : 'text-emerald-600'} />
