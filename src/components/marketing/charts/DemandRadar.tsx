@@ -159,7 +159,7 @@ function RadarLegend({ isDark, hasExogenous }: { isDark: boolean; hasExogenous: 
     <div className={`flex flex-wrap items-center justify-center gap-5 text-xs ${textMuted} mt-1`}>
       <span className="flex items-center gap-1.5">
         <span className="inline-block w-3 h-3 rounded-sm" style={{ background: 'rgba(129,140,248,0.35)', border: '1.5px solid #818cf8' }} />
-        Suas campanhas (endógeno)
+        Onde você investe (sua presença)
       </span>
       {hasExogenous && (
         <span className="flex items-center gap-1.5">
@@ -168,14 +168,74 @@ function RadarLegend({ isDark, hasExogenous }: { isDark: boolean; hasExogenous: 
               background: 'repeating-linear-gradient(90deg,#22d3ee 0,#22d3ee 5px,transparent 5px,transparent 7px)',
             }} />
           </span>
-          Demanda Google Trends (exógeno)
+          Onde o mercado procura (Google Trends)
         </span>
       )}
     </div>
   );
 }
 
-// ── Quadrant panel (de um segmento) ──────────────────────────────────────────
+// ── Explicações didáticas (linguagem de negócio, não de estatística) ────────
+
+const QUADRANT_EXPLAIN: Record<Quadrant, { meaning: string; action: string }> = {
+  'oceano-azul': {
+    meaning: 'O mercado procura este tema, e você investe pouco ou nada nele.',
+    action: 'Oportunidade: avalie criar ou ampliar campanhas sobre este tema.',
+  },
+  saturado: {
+    meaning: 'O mercado procura muito este tema, e você já investe forte nele.',
+    action: 'Concorrência alta: foque em otimizar criativos e eficiência, não só em aumentar verba.',
+  },
+  vigiar: {
+    meaning: 'Você investe neste tema, mas o mercado procura pouco.',
+    action: 'Atenção: revise a verba, porque o retorno tende a ser menor.',
+  },
+  'ponto-morto': {
+    meaning: 'Pouca procura do mercado e pouco investimento seu.',
+    action: 'Sem prioridade: não é falha de campanha. Não vale investir neste tema agora.',
+  },
+};
+
+function formatBRL(value: number): string {
+  return `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** Guia fixo acima do gráfico: diz o que cada elemento significa e onde olhar cada coisa. */
+function RadarGuide({ isDark }: { isDark: boolean }) {
+  const textMuted = isDark ? 'text-slate-400' : 'text-slate-500';
+  const textStrong = isDark ? 'text-slate-200' : 'text-slate-800';
+  return (
+    <div className="rounded-xl p-4 mb-4 text-xs leading-relaxed"
+      style={{
+        background: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
+        border: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'}`,
+      }}>
+      <p className={`font-semibold mb-2 ${textStrong}`}>Como ler este gráfico</p>
+      <p className={textMuted}>
+        Cada ponta do radar é um <strong className={textStrong}>tema</strong> da sua área. O gráfico responde a duas perguntas:
+      </p>
+      <ul className={`mt-2 space-y-1.5 ${textMuted}`}>
+        <li>
+          <strong style={{ color: '#22d3ee' }}>Linha tracejada (ciana) — onde o mercado procura.</strong> Quanto mais longe do centro, mais as pessoas buscam aquele tema no Google (0 a 100).
+        </li>
+        <li>
+          <strong style={{ color: '#818cf8' }}>Área roxa — onde você investe.</strong> Mostra a sua presença em cada tema, em relação ao tema em que você mais gasta (esse vale 100). Um tema sem campanha fica no centro.
+        </li>
+      </ul>
+      <p className={`mt-2 ${textMuted}`}>
+        <strong className={textStrong}>Resultados das suas campanhas:</strong> estão na lista abaixo do gráfico, com o valor investido em reais e o número de cada tema.
+      </p>
+      <p className={`mt-1 ${textMuted}`}>
+        <strong className={textStrong}>Ponto morto:</strong> temas com pouca procura e pouco investimento, ou seja, o canto mais próximo do centro. Estão agrupados na seção "Ponto morto" da lista.
+      </p>
+      <p className={`mt-1 ${textMuted}`}>
+        Números acima de 50 são considerados altos. Cada tema cai em um quadrante conforme esse critério.
+      </p>
+    </div>
+  );
+}
+
+// ── Painel de quadrantes: uma linha por tema, com demanda, investimento e presença ──
 
 function QuadrantPanel({ seg, isDark }: { seg: SegmentRadar; isDark: boolean }) {
   const textMuted = isDark ? 'text-slate-400' : 'text-slate-500';
@@ -183,23 +243,10 @@ function QuadrantPanel({ seg, isDark }: { seg: SegmentRadar; isDark: boolean }) 
   const byQuadrant = Object.fromEntries(
     order.map(q => [q, seg.angles.filter(a => a.quadrant === q)]),
   ) as Record<Quadrant, RadarAngle[]>;
-  const hasAny = order.some(q => byQuadrant[q].length > 0);
+  const totalSpend = seg.angles.reduce((s, a) => s + (a.spend ?? 0), 0);
+  const semDados = seg.angles.filter(a => a.quadrant === null);
 
-  if (!hasAny) {
-    return (
-      <div className="rounded-xl p-4 flex flex-col items-center justify-center text-center h-full"
-        style={{
-          background: isDark ? 'rgba(255,255,255,0.02)' : '#f8fafc',
-          border: `1px dashed ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.1)'}`,
-          minHeight: 160,
-        }}>
-        <span className="text-2xl mb-2">📡</span>
-        <p className="text-sm font-medium" style={{ color: isDark ? '#64748b' : '#94a3b8' }}>
-          Quadrantes após sincronização
-        </p>
-      </div>
-    );
-  }
+  const rowBorder = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
 
   return (
     <div className="space-y-3">
@@ -208,80 +255,56 @@ function QuadrantPanel({ seg, isDark }: { seg: SegmentRadar; isDark: boolean }) 
         if (angles.length === 0) return null;
         const cfg = QUADRANT_CONFIG[q];
         const theme = isDark ? cfg.dark : cfg.light;
+        const explain = QUADRANT_EXPLAIN[q];
         return (
           <motion.div key={q}
             initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.25, delay: idx * 0.05 }}
             className="rounded-xl p-3" style={{ background: theme.bg, border: `1px solid ${theme.border}` }}>
-            <div className="flex items-center gap-1.5 mb-2">
+            <div className="flex items-center gap-1.5 mb-1">
               <span className="text-sm">{cfg.icon}</span>
               <span className="text-xs font-semibold tracking-wide" style={{ color: theme.text }}>{cfg.label}</span>
             </div>
-            {q === 'oceano-azul' ? (
-              // Fase 7 — dimensão geográfica: só o Oceano Azul (onde a decisão real é "entrar
-              // ou não nesse ângulo") ganha a região mais forte como sub-linha; os outros 3
-              // quadrantes continuam no mesmo flex-wrap de sempre, sem essa informação extra.
-              <div className="space-y-1.5">
-                {angles.map(a => (
-                  <div key={a.angle}>
-                    <span className="text-xs px-2 py-0.5 rounded-full font-medium inline-block"
-                      style={{
-                        background: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.7)',
-                        color: isDark ? '#e2e8f0' : '#1e293b', border: `1px solid ${theme.border}`,
-                      }}>
-                      {a.label}
-                    </span>
-                    {a.topRegions && a.topRegions.length > 0 && (
-                      <p className="text-[11px] mt-0.5 pl-1" style={{ color: textMuted }}>
-                        🗺️ Mais forte em {a.topRegions.map(r => r.geoName).join(', ')}
-                      </p>
+            <p className={`text-[11px] ${textMuted}`}>{explain.meaning}</p>
+            <p className="text-[11px] font-medium mb-2" style={{ color: theme.text }}>{explain.action}</p>
+
+            <div className="space-y-1">
+              <div className={`grid grid-cols-[1fr_auto_auto] gap-3 text-[10px] uppercase tracking-wide ${textMuted}`}>
+                <span>Tema</span>
+                <span className="text-right">Investido</span>
+                <span className="text-right">Procura · Presença</span>
+              </div>
+              {angles.map(a => (
+                <div key={a.angle} className="grid grid-cols-[1fr_auto_auto] gap-3 items-center py-1.5 text-xs"
+                  style={{ borderTop: `1px solid ${rowBorder}` }}>
+                  <div>
+                    <span className="font-medium" style={{ color: isDark ? '#e2e8f0' : '#1e293b' }}>{a.label}</span>
+                    {q === 'oceano-azul' && a.topRegions && a.topRegions.length > 0 && (
+                      <p className={`text-[11px] ${textMuted}`}>🗺️ Mais procurado em {a.topRegions.map(r => r.geoName).join(', ')}</p>
                     )}
                   </div>
-                ))}
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {angles.map(a => (
-                  <span key={a.angle} className="text-xs px-2 py-0.5 rounded-full font-medium"
-                    style={{
-                      background: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.7)',
-                      color: isDark ? '#e2e8f0' : '#1e293b', border: `1px solid ${theme.border}`,
-                    }}>
-                    {a.label}
+                  <span className="text-right tabular-nums" style={{ color: isDark ? '#e2e8f0' : '#1e293b' }}>
+                    {a.spend && a.spend > 0
+                      ? <>{formatBRL(a.spend)}{totalSpend > 0 && <span className={`block text-[10px] ${textMuted}`}>{Math.round((a.spend / totalSpend) * 100)}% do total</span>}</>
+                      : <span className={textMuted}>sem investimento</span>}
                   </span>
-                ))}
-              </div>
-            )}
+                  <span className={`text-right tabular-nums ${textMuted}`}>
+                    {a.exogenous !== null ? `${a.exogenous}` : '—'} <span className="opacity-60">·</span> {a.endogenous}
+                  </span>
+                </div>
+              ))}
+            </div>
           </motion.div>
         );
       })}
-      <div className="rounded-xl p-3 mt-1"
-        style={{
-          background: isDark ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)',
-          border: `1px solid ${isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.06)'}`,
-        }}>
-        <p className={`text-xs font-semibold mb-2 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>Legenda</p>
-        <div className="space-y-1.5 text-xs">
-          {order.map(q => {
-            const cfg = QUADRANT_CONFIG[q];
-            const theme = isDark ? cfg.dark : cfg.light;
-            return (
-              <div key={q} className="flex items-start gap-1.5">
-                <span className="mt-px">{cfg.icon}</span>
-                <span>
-                  <span className="font-medium" style={{ color: theme.text }}>{cfg.label}</span>
-                  <span className={`ml-1 ${textMuted}`}>
-                    {q === 'oceano-azul' && '— demanda alta, presença baixa'}
-                    {q === 'saturado'    && '— demanda alta, presença alta'}
-                    {q === 'vigiar'      && '— demanda baixa, presença alta'}
-                    {q === 'ponto-morto' && '— demanda baixa, presença baixa'}
-                  </span>
-                </span>
-              </div>
-            );
-          })}
+
+      {semDados.length > 0 && (
+        <div className="rounded-xl p-3" style={{ border: `1px dashed ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)'}` }}>
+          <p className={`text-[11px] ${textMuted}`}>
+            Sem dado do mercado ainda para: {semDados.map(a => a.label).join(', ')}. Eles não entram em nenhum quadrante até o Google Trends ser atualizado.
+          </p>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -335,6 +358,8 @@ function SegmentRadarBlock({ seg, isDark }: { seg: SegmentRadar; isDark: boolean
           {exoLabel}
         </span>
       </div>
+
+      <RadarGuide isDark={isDark} />
 
       <div className="grid lg:grid-cols-[1fr_272px] gap-6">
         <div>
