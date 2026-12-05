@@ -177,6 +177,17 @@ export function CommandCenterView({
       : 'Cliques no link reportados pela Meta. Usado porque não há conversas iniciadas no período.',
   };
 
+  // Tendência de sinais: secundária — fica na faixa de detalhes, não no topo. Mesmo sinal do card
+  // de cima: conversas iniciadas (Meta) quando existem; senão, leads.
+  const tendenciaDelta = useConversations ? d?.conversationsStarted : d?.leads;
+  const tendenciaSemBase = !data.currentPeriod.totals || (signalCount === 0 && !(tendenciaDelta && tendenciaDelta !== 0));
+  const tendenciaValor = tendenciaDelta == null || tendenciaSemBase ? '—' : `${tendenciaDelta > 0 ? '↑' : tendenciaDelta < 0 ? '↓' : '→'} ${Math.abs(tendenciaDelta).toFixed(0)}%`;
+  const trendCard = (
+    <KpiCard isDark={isDark} label="Tendência de Sinais" helpTerm="Tendência de Sinais" value={tendenciaValor}
+      color={tendenciaDelta != null && tendenciaDelta > 0 ? 'text-emerald-500' : tendenciaDelta != null && tendenciaDelta < 0 ? 'text-red-500' : (isDark ? 'text-slate-300' : 'text-slate-700')}
+      tooltip={`Variação de ${useConversations ? 'conversas iniciadas' : 'sinais de interesse'} vs. o período anterior.`} />
+  );
+
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
 
@@ -184,21 +195,11 @@ export function CommandCenterView({
           docs/PLANO_DASHBOARD_3_CAMADAS.md). O detalhe completo (15 métricas + por campanha)
           vira um disclosure logo abaixo — 1 clique de distância, nunca escondido de vez. ── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <KpiCard isDark={isDark} label={signalKpi.label} value={formatNumber(signalKpi.count)} color={isDark ? 'text-indigo-400' : 'text-indigo-600'}
+        <KpiCard isDark={isDark} label={signalKpi.label} helpTerm={signalKpi.label} value={formatNumber(signalKpi.count)} color={isDark ? 'text-indigo-400' : 'text-indigo-600'}
           tooltip={signalKpi.tooltip} />
-        <KpiCard isDark={isDark} label={signalKpi.costLabel} value={signalKpi.cost !== null ? formatCurrencyCompact(signalKpi.cost) : '—'} fullValue={signalKpi.cost !== null ? formatCurrency(signalKpi.cost) : '—'} color={isDark ? 'text-teal-400' : 'text-teal-600'} tooltip={signalKpi.tooltip} />
-        {(() => {
-          // Mesmo sinal do card de cima: conversas iniciadas (Meta) quando existem; senão, leads.
-          const delta = useConversations ? d?.conversationsStarted : d?.leads;
-          const semBase = !data.currentPeriod.totals || (signalCount === 0 && !(delta && delta !== 0));
-          const valor = delta == null || semBase ? '—' : `${delta > 0 ? '↑' : delta < 0 ? '↓' : '→'} ${Math.abs(delta).toFixed(0)}%`;
-          return (
-            <KpiCard isDark={isDark} label="Tendência de Sinais" value={valor}
-              color={delta != null && delta > 0 ? 'text-emerald-500' : delta != null && delta < 0 ? 'text-red-500' : (isDark ? 'text-slate-300' : 'text-slate-700')}
-              tooltip={`Variação de ${useConversations ? 'conversas iniciadas' : 'sinais de interesse'} vs. o período anterior.`} />
-          );
-        })()}
-        <KpiCard isDark={isDark} label="Campanhas Ativas" value={String(activeCampaigns)} color={isDark ? 'text-emerald-400' : 'text-emerald-600'} />
+        <KpiCard isDark={isDark} label={signalKpi.costLabel} helpTerm={signalKpi.costLabel} value={signalKpi.cost !== null ? formatCurrencyCompact(signalKpi.cost) : '—'} fullValue={signalKpi.cost !== null ? formatCurrency(signalKpi.cost) : '—'} color={isDark ? 'text-teal-400' : 'text-teal-600'} tooltip={signalKpi.tooltip} />
+        <KpiCard isDark={isDark} label="Gasto Total" helpTerm="Gasto" value={formatCurrencyCompact(data.currentPeriod.totals.spend || 0)} fullValue={formatCurrency(data.currentPeriod.totals.spend || 0)} delta={d?.spend} invertDelta color={isDark ? 'text-slate-100' : 'text-slate-900'} />
+        <KpiCard isDark={isDark} label="Campanhas Ativas" helpTerm="Campanhas Ativas" value={String(activeCampaigns)} color={isDark ? 'text-emerald-400' : 'text-emerald-600'} />
       </div>
 
       {/* ── Farol de Milha (Fase 2, Camada 1) — até 3 sinais leading, 1 por domínio ── */}
@@ -289,8 +290,8 @@ export function CommandCenterView({
                               const costC = countC > 0 ? (m.spend || 0) / countC : null;
                               return (
                                 <>
-                                  <KpiCard isDark={isDark} label={useConvC ? 'Conversas Iniciadas' : 'Cliques no Link'} value={formatNumber(countC)} color={isDark ? 'text-indigo-400' : 'text-indigo-600'} />
-                                  <KpiCard isDark={isDark} label={useConvC ? 'Custo por Conversa Iniciada' : 'Custo por Clique no Link'} value={costC !== null ? formatCurrencyCompact(costC) : '—'} fullValue={costC !== null ? formatCurrency(costC) : '—'} color={isDark ? 'text-teal-400' : 'text-teal-600'} />
+                                  <KpiCard isDark={isDark} label={useConvC ? 'Conversas Iniciadas' : 'Cliques no Link'} helpTerm={useConvC ? 'Conversas Iniciadas' : 'Cliques no Link'} value={formatNumber(countC)} color={isDark ? 'text-indigo-400' : 'text-indigo-600'} />
+                                  <KpiCard isDark={isDark} label={useConvC ? 'Custo por Conversa Iniciada' : 'Custo por Clique no Link'} helpTerm={useConvC ? 'Custo por Conversa Iniciada' : 'Custo por Clique no Link'} value={costC !== null ? formatCurrencyCompact(costC) : '—'} fullValue={costC !== null ? formatCurrency(costC) : '—'} color={isDark ? 'text-teal-400' : 'text-teal-600'} />
                                 </>
                               );
                             })()}
@@ -319,7 +320,7 @@ export function CommandCenterView({
         </div>
       ) : (
       <div className="grid grid-cols-2 md:grid-cols-4 2xl:[grid-template-columns:repeat(15,minmax(0,1fr))] gap-2 2xl:gap-1.5">
-        <KpiCard isDark={isDark} label="Campanhas Ativas" value={String(activeCampaigns)} color={isDark ? 'text-emerald-400' : 'text-emerald-600'} />
+        <KpiCard isDark={isDark} label="Campanhas Ativas" helpTerm="Campanhas Ativas" value={String(activeCampaigns)} color={isDark ? 'text-emerald-400' : 'text-emerald-600'} />
         <KpiCard isDark={isDark} label="Gasto Total" helpTerm="Gasto" value={formatCurrencyCompact(t.spend)} fullValue={formatCurrency(t.spend)} delta={d?.spend} color={isDark ? 'text-slate-100' : 'text-slate-900'} invertDelta
           breakdown={
             t.spendByNetwork && Object.keys(t.spendByNetwork).length > 1
@@ -327,8 +328,8 @@ export function CommandCenterView({
               : undefined
           }
         />
-        <KpiCard isDark={isDark} label={signalKpi.label} value={formatNumber(signalKpi.count)} color={isDark ? 'text-indigo-400' : 'text-indigo-600'} tooltip={signalKpi.tooltip} />
-        <KpiCard isDark={isDark} label={signalKpi.costLabel} value={signalKpi.cost !== null ? formatCurrencyCompact(signalKpi.cost) : '—'} fullValue={signalKpi.cost !== null ? formatCurrency(signalKpi.cost) : '—'} color={isDark ? 'text-teal-400' : 'text-teal-600'} tooltip={signalKpi.tooltip} />
+        <KpiCard isDark={isDark} label={signalKpi.label} helpTerm={signalKpi.label} value={formatNumber(signalKpi.count)} color={isDark ? 'text-indigo-400' : 'text-indigo-600'} tooltip={signalKpi.tooltip} />
+        <KpiCard isDark={isDark} label={signalKpi.costLabel} helpTerm={signalKpi.costLabel} value={signalKpi.cost !== null ? formatCurrencyCompact(signalKpi.cost) : '—'} fullValue={signalKpi.cost !== null ? formatCurrency(signalKpi.cost) : '—'} color={isDark ? 'text-teal-400' : 'text-teal-600'} tooltip={signalKpi.tooltip} />
         <KpiCard isDark={isDark} label="Impressões" helpTerm="Impressões" value={formatNumber(t.impressions || 0)} delta={d?.impressions} color={isDark ? 'text-blue-400' : 'text-blue-600'} />
         <KpiCard isDark={isDark} label="Alcance" helpTerm="Alcance" value={formatNumber(t.reach || 0)} delta={d?.reach} color={isDark ? 'text-cyan-400' : 'text-cyan-600'} />
         <KpiCard isDark={isDark} label="Cliques" helpTerm="Cliques" value={formatNumber(t.clicks || 0)} delta={d?.clicks} color={isDark ? 'text-emerald-400' : 'text-emerald-600'} />
@@ -338,6 +339,7 @@ export function CommandCenterView({
         <KpiCard isDark={isDark} label="Cliques no link (Meta)" value={formatNumber(data.metaSignals?.linkClicks || 0)} color={isDark ? 'text-emerald-400' : 'text-emerald-600'} tooltip="Cliques no link reportados pela Meta" />
         <KpiCard isDark={isDark} label="Conversas iniciadas (Meta)" value={formatNumber(data.metaSignals?.conversationsStarted || 0)} color={isDark ? 'text-sky-400' : 'text-sky-600'} tooltip="Conversas iniciadas no WhatsApp reportadas pela Meta (7 dias)" />
         <KpiCard isDark={isDark} label="CTR" helpTerm="CTR" value={formatPercent(t.ctr || 0)} delta={d?.ctr} color={isDark ? 'text-amber-400' : 'text-amber-600'} />
+        {trendCard}
         {hookRate !== null && (
           <HookRateKpiCard isDark={isDark} value={hookRate} color={isDark ? 'text-amber-400' : 'text-amber-600'} benchmarks={hookRateBenchmarks} />
         )}
