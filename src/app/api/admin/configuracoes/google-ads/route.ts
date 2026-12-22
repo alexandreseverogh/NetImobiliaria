@@ -101,13 +101,19 @@ export async function POST(request: NextRequest) {
     }
     const networkId = netRes.rows[0].id;
 
-    const credentials = {
+    const credentials: Record<string, unknown> = {
       developer_token: finalDevToken,
       client_id: finalClientId,
       client_secret: finalClientSecret,
       refresh_token: finalRefreshToken,
       customer_id: customerId,
     };
+    // A chave do webhook de Lead Form é gerida por /lead-form-key. Este formulário regrava o
+    // objeto inteiro, então precisa preservá-la, senão um salvamento apagaria a chave.
+    const existingCreds = (await loadGoogleCredentials(tenantId))?.credentials || {};
+    if (existingCreds.lead_form_webhook_key) {
+      credentials.lead_form_webhook_key = existingCreds.lead_form_webhook_key;
+    }
 
     await pool.query(
       `INSERT INTO public.tenant_network_credentials
