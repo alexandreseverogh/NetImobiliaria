@@ -18,6 +18,7 @@ import { getEffectiveMetrics } from './segmentMetricCatalogService';
 // syncMetrics/runDecisor rodam 2x e dobram chamada real às redes de anúncio.
 import { runNegationAgent } from './googleNegationService';
 import { runReallocationAgent } from './reallocationEngine';
+import { syncAdInsights } from './adInsightsSync';
 // FASE 19.2/19.3 — circuit breaker extraído pra módulo compartilhado com o health-check
 // dedicado (network-healthcheck/route.ts), pra nunca duplicar esta lógica em 2 lugares.
 import {
@@ -231,6 +232,14 @@ export async function syncMetrics() {
       try {
         await syncCampaignInsights(networkService, campaign, externalId, since, until);
         await resetCircuitBreaker(tenantId, networkCode, networkIdByCode, circuitState);
+        // Sinais por anúncio (rankings de qualidade/engajamento/conversão, criativos). Antes só
+        // rodavam no botão manual "Sincronizar", então a tela de criativos ficava desatualizada.
+        // Falha aqui não conta para o disjuntor: é leitura secundária, não bloqueia a campanha.
+        try {
+          await syncAdInsights(networkService, campaign.id, tenantId, since, until);
+        } catch (adErr) {
+          console.warn(`[syncMetrics] sincronização por anúncio falhou (campanha ${campaign.id}):`, adErr);
+        }
       } catch (err) {
         console.error(`Erro ao sincronizar campanha ${campaign.id} (${networkCode}):`, err);
         lastErrorByNetwork.set(networkCode, err instanceof Error ? err.message : String(err));

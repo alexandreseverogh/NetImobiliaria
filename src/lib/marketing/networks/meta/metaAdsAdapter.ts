@@ -286,17 +286,22 @@ export class MetaAdsAdapter implements AdNetworkService {
 
   /** Métricas diárias de um anúncio, com rankings de qualidade e retenção de vídeo da Meta. */
   async fetchAdInsights(externalAdId: string, since: string, until: string): Promise<import('../types').ExternalAdInsightDay[]> {
-    const res = await axios.get(this.url(`${externalAdId}/insights`), {
-      params: {
-        ...this.auth,
-        time_range: JSON.stringify({ since, until }),
-        time_increment: 1,
-        fields: 'date_start,impressions,reach,clicks,spend,frequency,actions,video_play_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p100_watched_actions,quality_ranking,engagement_rate_ranking,conversion_rate_ranking',
-        limit: 200,
-      },
-      timeout: 15000,
-    });
-    const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+    // Segue paging.next: a Meta pagina a série diária; sem isso os dias mais recentes somem.
+    const rows: any[] = [];
+    let nextUrl: string | null = this.url(`${externalAdId}/insights`);
+    let params: Record<string, unknown> | undefined = {
+      ...this.auth,
+      time_range: JSON.stringify({ since, until }),
+      time_increment: 1,
+      fields: 'date_start,impressions,reach,clicks,spend,frequency,actions,video_play_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p100_watched_actions,quality_ranking,engagement_rate_ranking,conversion_rate_ranking',
+      limit: 500,
+    };
+    while (nextUrl) {
+      const res: any = await axios.get(nextUrl, { params, timeout: 15000 });
+      rows.push(...(Array.isArray(res.data?.data) ? res.data.data : []));
+      nextUrl = res.data?.paging?.next || null;
+      params = undefined; // a URL de paginação já traz os parâmetros
+    }
     const actionValue = (arr: any, type: string) => {
       const f = Array.isArray(arr) ? arr.find((a: any) => a.action_type === type) : null;
       return parseInt(f?.value || 0, 10) || 0;
