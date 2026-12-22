@@ -396,6 +396,30 @@ scheduleJob('business', '* * * * *', async () => {
   timezone: 'America/Sao_Paulo'
 });
 
+// Mensageria — fila de jobs (E2 de docs/PLANO_MENSAGERIA_ESCALA.md): rede de segurança a cada minuto.
+// A drenagem imediata roda logo após cada enfileiramento; este cron cobre o que sobrar.
+scheduleJob('business', '* * * * *', async () => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/cron/mensageria/jobs-drain`, {
+      method: 'POST',
+      headers: { 'x-cron-secret': CRON_SECRET, 'Content-Type': 'application/json' },
+    });
+    if (!response.ok) {
+      console.error(`❌ [mensageria-jobs-drain] Erro (${response.status})`);
+      return;
+    }
+    const data = await response.json();
+    if (data.claimed > 0) {
+      console.log(`✅ [mensageria-jobs-drain] claimed=${data.claimed} done=${data.done} retry=${data.retry} failed=${data.failed}`);
+    }
+  } catch (error) {
+    console.error('❌ [mensageria-jobs-drain] Erro de conexão:', error.message);
+  }
+}, {
+  scheduled: true,
+  timezone: 'America/Sao_Paulo'
+});
+
 // CRM — Agentes de Aceleração, varredura SCHEDULED_SCAN (F1 Velocidade de 1º Contato):
 // a cada 5 minutos. docs/PLANO_AGENTES_ACELERACAO_CRM.md.
 scheduleJob('business', '*/5 * * * *', async () => {

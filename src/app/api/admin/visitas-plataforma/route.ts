@@ -75,7 +75,6 @@ export async function GET(request: NextRequest) {
 
         if (token) {
             const decoded = await verifyToken(token)
-            console.log('📊 [ANALYTICS_API] Decoded Payload:', JSON.stringify(decoded))
             if (decoded?.tenantId) {
                 tenantId = decoded.tenantId
             }

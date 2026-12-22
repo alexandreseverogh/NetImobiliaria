@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { verifyPublicChatToken } from '@/lib/security/publicChatToken'
 import pool from '@/lib/database/connection'
 import { ingestMessage } from '@/lib/mensageria/ingest'
+import { hasMensageriaModule } from '@/lib/crm/leadTimeline'
 import { resolveWebchatInbox } from '@/lib/mensageria/inboxes'
 import { applyWebchatRateLimit } from '@/lib/security/rate-limiter'
 import { resolveSegment } from '@/lib/intelligence/segmentResolver'
@@ -32,6 +33,9 @@ async function isBotActiveForTenant(tenantId: string, clientId: string | null): 
     [tenantId],
   )
   if (!tenantRows[0]) return false
+  // Mesmo critério de maybeRunBot: sem o módulo Mensageria contratado o bot nunca responde,
+  // então o widget não deve se anunciar como ativo.
+  if (!(await hasMensageriaModule(tenantId))) return false
 
   const { rows: flowRows } = await pool.query(
     `SELECT 1 FROM mensageria.bot_flows
@@ -146,7 +150,7 @@ export async function POST(request: NextRequest) {
   if (pageContext?.entity && pageContext?.id != null) {
     try {
       const segment = await resolveSegment(tenantId, clientId)
-      botContext = await describeEntityRowByIdentity(segment?.id ?? null, tenantId, pageContext.entity, pageContext.id)
+      botContext = await describeEntityRowByIdentity(segment?.id ?? null, tenantId, pageContext.entity, pageContext.id, clientId)
     } catch (err) {
       console.error('[public/mensageria/chat] falha ao resolver contexto de página:', err)
     }
@@ -162,6 +166,7 @@ export async function POST(request: NextRequest) {
     senderType: 'contact',
     content: message,
     botContext,
+    awaitBot: true, // o widget não faz polling: precisa receber a resposta do bot nesta requisição
   })
 
   return NextResponse.json({
