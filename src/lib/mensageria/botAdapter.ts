@@ -10,6 +10,7 @@ import pool from '@/lib/database/connection'
 import { resolveSegment } from '@/lib/intelligence/segmentResolver'
 import { resolvePromptTemplate } from '@/lib/intelligence/promptResolver'
 import { renderPrompt } from '@/lib/intelligence/promptRenderer'
+import { loadBotTexts, fillBotText } from '@/lib/mensageria/botTexts'
 import { getLlmClient } from '@/lib/marketing/services/llmClient'
 import type { LlmClient, LlmMessage, LlmToolDef } from '@/lib/marketing/services/llmClient'
 import { getToolsForSegment, resolveEntity, compareEntity, aggregateEntity, type SegmentDataEntity } from '@/lib/mensageria/tools/genericResolver'
@@ -22,8 +23,25 @@ import { hasMensageriaModule } from '@/lib/crm/leadTimeline'
 const SCHEMA = 'mensageria'
 const MAX_HISTORY = 20
 const MAX_TOOL_ITERATIONS = 3
-const DEFAULT_PERSONA_FALLBACK =
-  'Você é um assistente virtual. Seja cordial, direto e responda em português do Brasil.'
+/**
+ * Todo texto de instrução ou mensagem do bot vem do editor de prompts (system_prompt_templates,
+ * cascata Cliente → Tenant → Segmento → Global). Nada fica fixo no código. Se o template não
+ * existir, devolve null e quem chama decide o que fazer (aviso omitido, ou erro registrado).
+ */
+async function botText(
+  templateKey: string,
+  tenantId: string,
+  clientId: string | null,
+  vars: Record<string, string> = {},
+): Promise<string | null> {
+  const segment = await resolveSegment(tenantId, clientId)
+  const template = await resolvePromptTemplate(templateKey, { segmentId: segment?.id ?? null, tenantId, clientId })
+  if (!template) {
+    console.error(`[mensageria/bot] template '${templateKey}' ausente — cadastre em /admin/master/prompts`)
+    return null
+  }
+  return renderPrompt(template, vars)
+}
 
 interface HandoffRules {
   keywords?: string[]
@@ -77,44 +95,20 @@ async function loadHistory(conversationId: string): Promise<LlmMessage[]> {
   ))
 }
 
-// Guarda-chuva de plataforma contra chamar ferramenta "no chute" — aplicado em CÓDIGO, não em
-// texto de persona por segmento, pra valer automaticamente em TODO segmento (presente e futuro)
-// sem depender de o Master lembrar de repetir essa regra em cada template. Bug real que motivou
-// isso: perguntado algo sem relação real com nenhuma ferramenta (ex.: "estatuto de imóveis" —
-// nada a ver com tipos/preço/bairro), o bot ainda assim chamou uma ferramenta por semelhança
-// solta com a descrição dela ("o que a empresa oferece") e respondeu com um dado real, mas que
-// não respondia a pergunta feita — pior que "não sei", porque parece uma resposta certa.
-const TOOL_GUARDRAIL =
-  '\n\n- Antes de chamar qualquer ferramenta de consulta, confirme que a pergunta do visitante corresponde CLARAMENTE ao que aquela ferramenta cobre (conforme a descrição dela). Se a pergunta usar um termo que você não reconhece, for ambígua, ou não tiver uma correspondência clara e direta com nenhuma ferramenta disponível, NÃO chame nenhuma ferramenta baseado num palpite — diga que não entendeu ou que não tem essa informação, e peça ao visitante para explicar melhor o que ele quer saber. Nunca responda com o dado de uma ferramenta que só parece relacionado por semelhança solta com a pergunta.'
-
-// Bug real: perguntado algo que CLARAMENTE deveria consultar uma ferramenta (ex.: "quais imóveis
-// vocês têm no bairro X"), o modelo às vezes simplesmente NÃO chama nenhuma ferramenta naquele
-// turno e responde "não encontramos" do nada — negando a existência de algo real sem ter
-// consultado. É o oposto do risco que o TOOL_GUARDRAIL acima cobre (chamar ferramenta "no chute"
-// sem relação com a pergunta) — aqui o problema é o modelo deixar de chamar quando deveria.
-const NEVER_ANSWER_WITHOUT_TOOL_GUARDRAIL =
-  '\n\n- Para qualquer pergunta que peça um dado concreto e verificável (localização, disponibilidade, preço, características, existência de um item específico), você DEVE chamar a ferramenta de consulta correspondente ANTES de responder — mesmo que a pergunta pareça repetir algo já discutido antes na conversa. NUNCA afirme "não encontramos" ou "não temos" algo sem ter acabado de consultar a ferramenta NESTE turno — uma negação sem ter consultado é pior que não responder, porque pode negar algo que existe de verdade.'
-
-// Bug real: perguntado sobre fotos numa pergunta de acompanhamento ("tem fotos dos imóveis?",
-// depois de já ter listado alguns itens sem foto antes), o bot NÃO chamou a ferramenta de novo —
-// respondeu só de memória da conversa, e como o aviso "nunca diga que não pode exibir imagens"
-// só existe DENTRO do resultado de uma chamada de ferramenta (injetado por chamada, não é uma
-// regra permanente), esse turno sem chamada nenhuma ficou sem essa proteção — o modelo caiu no
-// comportamento padrão dele e disse que "não pode exibir fotos diretamente aqui", contradizendo
-// a regra real da plataforma. Reforço permanente, fora do ciclo de tool-use, pra cobrir esse caso.
-const PHOTO_FOLLOWUP_GUARDRAIL =
-  '\n\n- Se o visitante perguntar sobre foto(s)/imagem(ns) a qualquer momento da conversa — mesmo sobre itens já mencionados antes sem foto —, sempre chame de novo a ferramenta de consulta pedindo a foto explicitamente; nunca responda sobre fotos só de memória do histórico, sem confirmar via ferramenta. Você NUNCA deve dizer que "não pode exibir imagens" ou "não pode mostrar fotos diretamente aqui" — isso é falso: quando existir foto real, a plataforma sempre envia ela de verdade como mensagem separada, automaticamente. Se, depois de consultar, não houver foto disponível, diga isso claramente — nunca invente uma desculpa sobre a sua própria capacidade de mostrar imagem.'
-
-// Persona é dirigida por segmento (curada em /admin/master/prompts, template
-// `mensageria_bot_persona`) com override em cascata Cliente → Tenant → Segmento → Global
-// (docs/CHECKPOINT.md, 2026-08-28) — resolvePromptTemplate faz a cascata inteira.
-async function resolvePersona(tenantId: string, clientId: string | null, segmentId: string | null): Promise<string> {
+// Persona (template `mensageria_bot_persona`) + regras gerais (`mensageria_bot_regras`), ambas
+// curadas no editor de prompts com a cascata Cliente → Tenant → Segmento → Global.
+// Sem a persona, o bot NÃO responde: é erro de configuração, não se inventa uma persona no código.
+async function resolvePersona(tenantId: string, clientId: string | null, segmentId: string | null): Promise<string | null> {
   const { rows } = await pool.query(`SELECT name FROM public.tenants WHERE id = $1`, [tenantId])
-  const tenantName = rows[0]?.name || 'nossa empresa'
+  const tenantName = rows[0]?.name || ''
 
-  const template = await resolvePromptTemplate('mensageria_bot_persona', { segmentId, tenantId, clientId })
-  const base = template ? renderPrompt(template, { tenant_name: tenantName }) : DEFAULT_PERSONA_FALLBACK
-  return base + TOOL_GUARDRAIL + NEVER_ANSWER_WITHOUT_TOOL_GUARDRAIL + PHOTO_FOLLOWUP_GUARDRAIL
+  const persona = await resolvePromptTemplate('mensageria_bot_persona', { segmentId, tenantId, clientId })
+  if (!persona) {
+    console.error('[mensageria/bot] template mensageria_bot_persona ausente — cadastre em /admin/master/prompts')
+    return null
+  }
+  const regras = await resolvePromptTemplate('mensageria_bot_regras', { segmentId, tenantId, clientId })
+  return renderPrompt(persona, { tenant_name: tenantName }) + (regras ? `\n\n${regras}` : '')
 }
 
 interface BotCard {
@@ -187,16 +181,12 @@ async function buildCards(
   persona: string,
   messages: LlmMessage[],
   items: { key: string; header: string; images: string[] }[],
+  tenantId: string,
+  clientId: string | null,
 ): Promise<{ intro: string | null; outro: string | null; cards: BotCard[] } | null> {
   const keys = items.map((it) => it.key)
-  const instruction =
-    `Analise a pergunta mais recente do visitante e os dados reais de cada item abaixo (identificados pela chave): ${keys.join(', ')}. ` +
-    `Se a pergunta pedir uma LISTAGEM geral (ex.: "quais imóveis vocês têm", "mostre os imóveis disponíveis"), inclua TODOS os itens, um cabeçalho+texto cada. ` +
-    `Se a pergunta pedir uma COMPARAÇÃO, CÁLCULO ou SELEÇÃO entre os itens (ex.: "qual tem o menor preço", "qual é mais barato somando preço e IPTU", "qual tem mais quartos") — calcule/compare usando os valores REAIS de cada item (nunca estime) e inclua card SOMENTE do(s) item(ns) que respondem à pergunta (pode ser 1 só, ou vários em caso de empate exato) — nesse caso "_intro" é OBRIGATÓRIO e deve explicar o cálculo/critério usado e citar os valores comparados. ` +
-    `Para cada item que você decidir incluir, escreva um texto curto e natural com as informações relevantes — SEM repetir o nome/cabeçalho do item e SEM nenhum link ou URL de foto. ` +
-    `Responda SOMENTE com um objeto JSON, sem nenhum texto fora dele, no formato: ` +
-    `{"_intro": "<frase de abertura>", "<chave>": "<texto do item>", "_outro": "<frase de fechamento opcional>"}. ` +
-    `Inclua no JSON APENAS as chaves dos itens que você decidiu manter — NÃO inclua chave de item que você descartou da resposta.`
+  const T = await loadBotTexts(tenantId, clientId)
+  const instruction = fillBotText(T.mensageria_bot_formatar_cards, { chaves: keys.join(', ') })
 
   let raw = ''
   try {
@@ -232,12 +222,16 @@ async function runBotReply(
   extraContext?: string | null,
 ): Promise<BotReply> {
   const segment = await resolveSegment(tenantId, clientId)
-  let persona = await resolvePersona(tenantId, clientId, segment?.id ?? null)
+  const T = await loadBotTexts(tenantId, clientId)
+  const personaBase = await resolvePersona(tenantId, clientId, segment?.id ?? null)
+  // Sem persona curada no editor, o bot não responde: vira erro e o chamador envia a mensagem de erro (template).
+  if (!personaBase) throw new Error('template mensageria_bot_persona ausente')
+  let persona = personaBase
   // Contexto de página (M4.4 — widget público embutido numa página de item específico, ex.:
   // detalhe de imóvel) — hint textual só pra ESTE turno, resolvido fresco a cada chamada (nunca
   // fica obsoleto). Nunca vira mensagem visível na thread, só é lido pelo LLM.
   if (extraContext) persona += `\n\n- Contexto da página atual: ${extraContext}`
-  const { tools, entities, compareEntities, aggregateEntities } = await getToolsForSegment(segment?.id ?? null, tenantId)
+  const { tools, entities, compareEntities, aggregateEntities } = await getToolsForSegment(segment?.id ?? null, tenantId, clientId)
 
   // Ferramenta de RAG (M4.3) — só aparece quando o tenant/cliente TEM alguma base de
   // conhecimento cadastrada (mesmo princípio das ferramentas de dados estruturados: nada de
@@ -246,11 +240,11 @@ async function runBotReply(
   if (knowledgeAvailable) {
     tools.push({
       name: 'buscar_conhecimento',
-      description: 'Busca em políticas, condições comerciais, FAQ e outros textos livres cadastrados pela empresa (regras, prazos, formas de pagamento, garantias etc.) — use para perguntas sobre COMO funciona algo ou QUAIS são as regras/condições, não para dados de itens específicos (isso é outra ferramenta).',
+      description: T.mensageria_bot_tool_kb_descricao,
       parameters: {
         type: 'object',
         properties: {
-          pergunta: { type: 'string', description: 'A pergunta do visitante, no formato mais próximo possível do que ele perguntou.' },
+          pergunta: { type: 'string', description: T.mensageria_bot_tool_kb_pergunta },
         },
         required: ['pergunta'],
       },
@@ -312,19 +306,19 @@ async function runBotReply(
           if (results.length === 0) {
             messages.push({
               role: 'tool_result', toolCallId: call.id,
-              content: JSON.stringify({ aviso: 'Nada foi encontrado na base de conhecimento sobre isso. NÃO afirme uma regra/condição que não veio aqui; diga que não tem essa informação e sugira falar com um atendente.' }),
+              content: JSON.stringify({ aviso: (await botText('mensageria_bot_aviso_kb_vazio', tenantId, clientId)) ?? '' }),
             })
           } else {
             messages.push({
               role: 'tool_result', toolCallId: call.id,
               content: JSON.stringify({
-                aviso: 'Use APENAS o texto abaixo pra responder sobre políticas/condições/regras — nunca invente ou complete com conhecimento geral. Se o texto não cobrir exatamente o que foi perguntado, diga que não tem certeza e sugira falar com um atendente.',
+                aviso: (await botText('mensageria_bot_aviso_kb_trechos', tenantId, clientId)) ?? '',
                 trechos: results.map((r) => ({ documento: r.documentTitle, secao: r.headingPath, texto: r.text })),
               }),
             })
           }
         } catch (err) {
-          messages.push({ role: 'tool_result', toolCallId: call.id, content: JSON.stringify({ error: 'Falha ao consultar a base de conhecimento.' }) })
+          messages.push({ role: 'tool_result', toolCallId: call.id, content: JSON.stringify({ error: 'knowledge_unavailable' }) })
           console.error('[mensageria/botAdapter] falha na ferramenta', call.name, err)
         }
         continue
@@ -337,23 +331,23 @@ async function runBotReply(
         try {
           const agg = await aggregateEntity(aggEntity, call.input, { tenantId })
           if ('error' in agg) {
-            messages.push({ role: 'tool_result', toolCallId: call.id, content: JSON.stringify({ aviso: agg.error }) })
+            messages.push({ role: 'tool_result', toolCallId: call.id, content: JSON.stringify({ erro: agg.error, detalhes: agg.detalhes }) })
           } else if (agg.grupos.length === 0) {
             messages.push({
               role: 'tool_result', toolCallId: call.id,
-              content: JSON.stringify({ aviso: 'Nenhuma categoria encontrada com esses critérios. NÃO afirme que existe o que foi pedido; diga com clareza que não encontrou nada.' }),
+              content: JSON.stringify({ aviso: (await botText('mensageria_bot_aviso_agregado_vazio', tenantId, clientId)) ?? '' }),
             })
           } else {
             messages.push({
               role: 'tool_result', toolCallId: call.id,
               content: JSON.stringify({
-                aviso: `Contagem real por "${agg.campo}", cobrindo TODAS as categorias que existem (não é uma amostra). Cite os valores exatamente como vieram — NUNCA invente uma categoria que não está nesta lista, nem omita uma que está.`,
+                aviso: (await botText('mensageria_bot_aviso_agregado', tenantId, clientId, { campo: agg.campo })) ?? '',
                 grupos: agg.grupos,
               }),
             })
           }
         } catch (err) {
-          messages.push({ role: 'tool_result', toolCallId: call.id, content: JSON.stringify({ error: 'Falha ao consultar os dados.' }) })
+          messages.push({ role: 'tool_result', toolCallId: call.id, content: JSON.stringify({ error: 'data_query_failed' }) })
           console.error('[mensageria/botAdapter] falha na ferramenta', call.name, err)
         }
         continue
@@ -374,7 +368,7 @@ async function runBotReply(
           // resultado já vem com o(s) item(ns) vencedor(es) e o campo _total_calculado pronto.
           const cmp = await compareEntity(cmpEntity, call.input, { tenantId })
           if ('error' in cmp) {
-            messages.push({ role: 'tool_result', toolCallId: call.id, content: JSON.stringify({ aviso: cmp.error }) })
+            messages.push({ role: 'tool_result', toolCallId: call.id, content: JSON.stringify({ erro: cmp.error, detalhes: cmp.detalhes }) })
             continue
           }
           rows = cmp.rows
@@ -419,23 +413,31 @@ async function runBotReply(
             // Resultado vazio: o aviso de "campos disponíveis" NÃO entra — listar os nomes dos
             // campos com resultado vazio faz o LLM inferir "a entidade existe → temos o produto"
             // e responder "sim, temos" contradizendo o zero resultados.
-            avisos.push('A consulta não retornou nenhum resultado com esses critérios. NÃO afirme que existe o que foi pedido; diga com clareza que não encontrou nada que combine e ofereça ajustar os critérios da busca.')
+            avisos.push((await botText('mensageria_bot_aviso_consulta_vazia', tenantId, clientId)) ?? '')
           } else {
             if (compareInfo) {
               // O item já foi selecionado pelo CÓDIGO — o LLM só narra, nunca recalcula.
               avisos.push(
-                `O(s) item(ns) abaixo JÁ FORAM selecionados pelo sistema como resultado da comparação pedida (campo(s): ${compareInfo.camposUsados.join(' + ')}; critério: ${compareInfo.criterio}). O campo "_total_calculado" já traz o valor real somado/combinado de cada item — CITE esse valor exatamente como veio, NUNCA recalcule, arredonde ou estime por conta própria.`,
+                (await botText('mensageria_bot_aviso_comparacao', tenantId, clientId, {
+                  campos: compareInfo.camposUsados.join(' + '),
+                  criterio: compareInfo.criterio,
+                })) ?? '',
               )
             }
             if (imageFields.length > 0 && wantsPhotos && !foundImagesInCall) {
-              avisos.push('Nenhum dos itens abaixo tem foto disponível no momento. Diga, de forma natural, que não há fotos DESSES itens disponíveis agora. NUNCA diga que você "não pode exibir imagens" ou "não tem acesso a imagens" — você PODE mostrar fotos (a plataforma envia automaticamente quando existem); é só que estes itens específicos não têm foto agora.')
+              avisos.push((await botText('mensageria_bot_aviso_sem_foto', tenantId, clientId)) ?? '')
             }
             if (pagingInfo && pagingInfo.totalCount > pagingInfo.page * pagingInfo.pageSize) {
               // Resultado cortado por paginação — o LLM precisa saber o total real pra nunca dar
               // a entender que isso é tudo que existe, e saber como pedir a próxima leva.
               const shown = Math.min(pagingInfo.page * pagingInfo.pageSize, pagingInfo.totalCount)
               avisos.push(
-                `Estes são ${rows.length} de ${pagingInfo.totalCount} resultados reais que combinam com os critérios (mostrando até o item ${shown} de ${pagingInfo.totalCount}). Informe isso ao visitante de forma natural e pergunte se ele quer ver mais — se ele confirmar, chame esta mesma ferramenta de novo com os mesmos critérios e "pagina": "${pagingInfo.page + 1}".`,
+                (await botText('mensageria_bot_aviso_paginacao', tenantId, clientId, {
+                  quantidade: String(rows.length),
+                  total: String(pagingInfo.totalCount),
+                  mostrados: String(shown),
+                  proxima_pagina: String(pagingInfo.page + 1),
+                })) ?? '',
               )
             }
             const availableFields = [
@@ -443,7 +445,7 @@ async function runBotReply(
               ...activeEntity.relations.map((r) => r.name),
             ]
             avisos.push(
-              `Os únicos campos disponíveis nestes dados são: ${availableFields.join(', ')}. Se o visitante perguntar algo fora dessa lista, diga claramente que não tem essa informação disponível no momento e sugira falar com um atendente — nunca estime, calcule ou invente um valor pra um campo que não veio aqui.`,
+              (await botText('mensageria_bot_aviso_campos', tenantId, clientId, { campos: availableFields.join(', ') })) ?? '',
             )
           }
           resultPayload = { aviso: avisos.join(' '), resultados: sanitized }
@@ -470,7 +472,7 @@ async function runBotReply(
   // Modo cartão: vários itens E pelo menos uma foto real → agrupa por item (cabeçalho + info + fotos
   // daquele item). Item único ou sem foto nenhuma → fluxo plano (texto + eventuais fotos em lote).
   if (items.length > 1 && anyImages) {
-    const cards = await buildCards(llm, persona, messages, items)
+    const cards = await buildCards(llm, persona, messages, items, tenantId, clientId)
     if (cards) return { kind: 'cards', intro: cards.intro, outro: cards.outro, cards: cards.cards }
     // formatação falhou → cai no plano abaixo, sem quebrar
   }
@@ -532,7 +534,8 @@ async function handoffToHuman(
 
   const contact = await loadContact(conversationId)
   if (!contact) return
-  const text = 'Claro! Vou te conectar com um de nossos atendentes — só um instante. 🙂'
+  const text = await botText('mensageria_bot_handoff', tenantId, clientId)
+  if (!text) return // sem o template não se envia mensagem inventada pelo código
   const { messageId } = await ingestMessage({
     tenantId,
     clientId,
@@ -650,10 +653,11 @@ export async function maybeRunBot(conversationId: string, tenantId: string, extr
     await deliverIfWhatsApp(messageId, conv.channel_type, conv.provider, conv.config, conv.phone, { kind: 'text', text })
   }
 
-  const FALLBACK = 'Desculpe, tive um problema para processar sua mensagem agora. Pode tentar de novo em instantes?'
+  // Mensagem de erro curada no editor (mensageria_bot_erro). Sem ela, o bot não envia texto inventado.
+  const FALLBACK = await botText('mensageria_bot_erro', tenantId, conv.client_id)
 
   if (!reply) {
-    await sendBotText(FALLBACK)
+    if (FALLBACK) await sendBotText(FALLBACK)
     logBotActivity('Bot respondeu automaticamente (não conseguiu processar a pergunta — mensagem padrão de tentar novamente).')
     return
   }
@@ -685,6 +689,7 @@ export async function maybeRunBot(conversationId: string, tenantId: string, extr
   const images = reply.images
   const finalText = reply.text || (images.length > 0 ? null : FALLBACK)
   if (finalText) await sendBotText(finalText)
+  // (sem texto e sem fotos e sem template de erro: nada é enviado, o erro já foi registrado no log)
   for (const url of images) {
     const { messageId } = await ingestMessage({
       tenantId, clientId: conv.client_id, inboxId: conv.inbox_id, contact,

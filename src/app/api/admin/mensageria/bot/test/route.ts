@@ -104,6 +104,7 @@ export async function POST(request: NextRequest) {
     direction: 'inbound',
     senderType: 'contact',
     content: message,
+    awaitBot: true, // o painel de teste mostra a resposta na mesma chamada
   })
 
   const conv = await findTestConversation(payload.tenantId, inboxId)

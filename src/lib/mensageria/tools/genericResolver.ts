@@ -13,6 +13,7 @@
  * IDENT_RE, então um erro/typo de config não vira injeção nem quebra o read-only.
  */
 import pool from '@/lib/database/connection'
+import { loadBotTexts, fillBotText, type BotTexts } from '@/lib/mensageria/botTexts'
 import type { LlmToolDef } from '@/lib/marketing/services/llmClient'
 
 export interface EntityColumn {
@@ -389,6 +390,7 @@ export async function describeEntityRowByIdentity(
   tenantId: string,
   entityName: string,
   identityValue: string | number,
+  clientId: string | null = null,
 ): Promise<string | null> {
   const entities = await loadEntitiesForSegment(segmentId, tenantId)
   const entity = entities.find((e) => e.entityName === entityName)
@@ -415,7 +417,8 @@ export async function describeEntityRowByIdentity(
     .map((c) => (row[c.name] != null && row[c.name] !== '' ? `${c.description || c.name}: ${row[c.name]}` : null))
     .filter((s): s is string => s !== null)
 
-  return `O visitante está atualmente vendo a página deste item específico (${entityName}): ${parts.join('; ')}. Se ele disser "esse", "este", "esse aqui" ou similar sem especificar outro item, ele está se referindo A ESTE item — use estes dados reais pra responder, não invente nem diga que falta informação.`
+  const T = await loadBotTexts(tenantId, clientId, ['mensageria_bot_contexto_pagina'])
+  return fillBotText(T.mensageria_bot_contexto_pagina, { entidade: entityName, dados: parts.join('; ') })
 }
 
 /**
@@ -437,7 +440,7 @@ export async function compareEntity(
   entity: SegmentDataEntity,
   params: Record<string, any>,
   ctx: { tenantId: string },
-): Promise<{ rows: any[]; camposUsados: string[]; operacao: string; criterio: string } | { error: string }> {
+): Promise<{ rows: any[]; camposUsados: string[]; operacao: string; criterio: string } | { error: string; detalhes?: string[] }> {
   const numericCols = new Set(
     entity.columns.filter((c) => isComparableNumericColumn(c, entity.identityColumn)).map((c) => c.name),
   )
@@ -447,7 +450,7 @@ export async function compareEntity(
     .filter((c) => numericCols.has(c))
 
   if (campos.length === 0) {
-    return { error: 'Nenhum campo numérico válido foi especificado para a comparação.' }
+    return { error: 'comparacao_sem_campo_numerico' }
   }
 
   // Combinar 2+ campos numa soma/subtração/média só faz sentido de negócio entre campos de
@@ -460,9 +463,7 @@ export async function compareEntity(
       (name) => entity.columns.find((c) => c.name === name)?.comparison_kind === 'moeda',
     )
     if (!allMoeda) {
-      return {
-        error: `Não é possível somar/subtrair/tirar média entre os campos "${campos.join(', ')}" — só é permitido combinar campos de moeda entre si (ex.: preço + condomínio + IPTU). Campos de quantidade (ex.: quartos, vagas) só podem ser comparados um de cada vez.`,
-      }
+      return { error: 'comparacao_tipos_misturados', detalhes: campos }
     }
   }
 
@@ -509,20 +510,20 @@ export async function aggregateEntity(
   entity: SegmentDataEntity,
   params: Record<string, any>,
   ctx: { tenantId: string },
-): Promise<{ campo: string; grupos: { valor: string; total: number }[] } | { error: string }> {
+): Promise<{ campo: string; grupos: { valor: string; total: number }[] } | { error: string; detalhes?: string[] }> {
   const groupableCols = entity.columns.filter((c) => c.is_groupable && ok(c.name))
   if (groupableCols.length === 0) {
-    return { error: 'Esta entidade não tem nenhum campo configurado como agrupável.' }
+    return { error: 'entidade_sem_agrupamento' }
   }
 
   const requested = String(params.campo || '').trim()
   const col = groupableCols.find((c) => c.name === requested) ?? (groupableCols.length === 1 ? groupableCols[0] : null)
   if (!col) {
-    return { error: `Campo de agrupamento inválido ou não especificado. Valores válidos: ${groupableCols.map((c) => c.name).join(', ')}.` }
+    return { error: 'campo_agrupamento_invalido', detalhes: groupableCols.map((c) => c.name) }
   }
 
   const groupExpr = buildGroupExpr(col, 'e')
-  if (!groupExpr) return { error: 'Configuração de agrupamento inválida para este campo.' }
+  if (!groupExpr) return { error: 'agrupamento_configuracao_invalida' }
 
   const { where, args } = await buildWhereClause(entity, params, ctx)
 
@@ -546,17 +547,22 @@ export async function aggregateEntity(
   return { campo: col.name, grupos }
 }
 
-function buildParamsSchema(columns: EntityColumn[]): LlmToolDef['parameters'] {
+/** Textos de ferramentas vêm do editor de prompts (botTexts.ts) — nada fixo aqui. */
+function buildParamsSchema(columns: EntityColumn[], T: BotTexts): LlmToolDef['parameters'] {
   const properties: Record<string, any> = {}
   for (const c of columns.filter((c) => c.filterable)) {
     // Todo parâmetro é exposto como string — providers de tool-use validam o schema com
     // rigor variável (número vs string), e a coerção real acontece server-side no resolver.
     // Coluna com lookup: sempre "texto" pro LLM, mesmo se o `type` interno for número — o valor
     // esperado é o NOME (ex.: "bangalô"), nunca o id bruto da chave estrangeira.
-    const kind = hasValidLookup(c) ? 'texto' : c.type === 'number' ? 'número' : c.type === 'boolean' ? 'booleano (true/false)' : 'texto'
+    const kind = hasValidLookup(c)
+      ? T.mensageria_bot_tipo_texto
+      : c.type === 'number' ? T.mensageria_bot_tipo_numero
+      : c.type === 'boolean' ? T.mensageria_bot_tipo_booleano
+      : T.mensageria_bot_tipo_texto
     properties[c.name] = {
       type: 'string',
-      description: `${c.description || c.name} — ${kind}`,
+      description: fillBotText(T.mensageria_bot_tool_filtro, { descricao: c.description || c.name, tipo: kind }),
     }
   }
   return { type: 'object', properties, required: [] }
@@ -567,13 +573,13 @@ function buildParamsSchema(columns: EntityColumn[]): LlmToolDef['parameters'] {
  * critério. `campos` lista dinamicamente os nomes numéricos REAIS da entidade na descrição, pro
  * LLM saber quais valores são válidos sem ter que adivinhar.
  */
-function buildCompareParamsSchema(columns: EntityColumn[], identityColumn: string): LlmToolDef['parameters'] {
-  const base = buildParamsSchema(columns)
+function buildCompareParamsSchema(columns: EntityColumn[], identityColumn: string, T: BotTexts): LlmToolDef['parameters'] {
+  const base = buildParamsSchema(columns, T)
   const comparableCols = columns.filter((c) => isComparableNumericColumn(c, identityColumn))
   const numericNames = comparableCols.map((c) => c.name)
   const moedaNames = comparableCols.filter((c) => c.comparison_kind === 'moeda').map((c) => c.name)
   const combineHint = moedaNames.length > 1
-    ? ` Só é permitido informar mais de um campo em "campos" se todos forem de moeda (${moedaNames.join(', ')}) — campos de quantidade só podem ser comparados um de cada vez.`
+    ? fillBotText(T.mensageria_bot_tool_comparar_dica_combinar, { campos_moeda: moedaNames.join(', ') })
     : ''
   return {
     type: 'object',
@@ -581,16 +587,10 @@ function buildCompareParamsSchema(columns: EntityColumn[], identityColumn: strin
       ...base.properties,
       campos: {
         type: 'string',
-        description: `Campo(s) numérico(s) a comparar, separados por vírgula se for mais de um. Valores válidos: ${numericNames.join(', ')}.${combineHint}`,
+        description: fillBotText(T.mensageria_bot_tool_comparar_campos, { valores: numericNames.join(', '), dica_combinar: combineHint }),
       },
-      operacao: {
-        type: 'string',
-        description: `Como combinar os campos quando houver mais de um: "soma" (padrão), "subtracao" (1º campo menos os demais) ou "media".`,
-      },
-      criterio: {
-        type: 'string',
-        description: `"menor" (padrão) ou "maior" — qual extremo selecionar.`,
-      },
+      operacao: { type: 'string', description: T.mensageria_bot_tool_comparar_operacao },
+      criterio: { type: 'string', description: T.mensageria_bot_tool_comparar_criterio },
     },
     required: ['campos'],
   }
@@ -601,8 +601,8 @@ function buildCompareParamsSchema(columns: EntityColumn[], identityColumn: strin
  * que lista dinamicamente os nomes reais das colunas marcadas `is_groupable` na descrição, pro
  * LLM saber quais valores são válidos sem adivinhar (mesmo padrão de `campos` no comparador).
  */
-function buildAggregateParamsSchema(columns: EntityColumn[]): LlmToolDef['parameters'] {
-  const base = buildParamsSchema(columns)
+function buildAggregateParamsSchema(columns: EntityColumn[], T: BotTexts): LlmToolDef['parameters'] {
+  const base = buildParamsSchema(columns, T)
   const groupableNames = columns.filter((c) => c.is_groupable).map((c) => c.name)
   return {
     type: 'object',
@@ -611,8 +611,8 @@ function buildAggregateParamsSchema(columns: EntityColumn[]): LlmToolDef['parame
       campo: {
         type: 'string',
         description: groupableNames.length > 1
-          ? `Qual campo usar pra agrupar/contar. Valores válidos: ${groupableNames.join(', ')}.`
-          : `Campo usado pra agrupar/contar (fixo: "${groupableNames[0] ?? ''}").`,
+          ? fillBotText(T.mensageria_bot_tool_agrupar_campo_multi, { valores: groupableNames.join(', ') })
+          : fillBotText(T.mensageria_bot_tool_agrupar_campo_fixo, { valor: groupableNames[0] ?? '' }),
       },
     },
     required: groupableNames.length > 1 ? ['campo'] : [],
@@ -626,16 +626,13 @@ function buildAggregateParamsSchema(columns: EntityColumn[]): LlmToolDef['parame
  * "só preço/localização") entra no sistema sem regra de palavra-chave hardcoded em código: a
  * classificação continua sendo tarefa do modelo, igual campos/operação/critério já são.
  */
-function addPhotoIntentParam(schema: LlmToolDef['parameters'], entity: SegmentDataEntity): LlmToolDef['parameters'] {
+function addPhotoIntentParam(schema: LlmToolDef['parameters'], entity: SegmentDataEntity, T: BotTexts): LlmToolDef['parameters'] {
   if (!entity.relations.some((r) => r.is_image)) return schema
   return {
     ...schema,
     properties: {
       ...schema.properties,
-      incluir_fotos: {
-        type: 'string',
-        description: 'Marque "true" SOMENTE se o visitante pediu explicitamente por foto/imagem NESTA pergunta (ex.: "manda foto", "quero ver imagens desse"). Para qualquer outra pergunta — localização, preço, comparação, cálculo, características, listagem geral — deixe "false". NÃO envie fotos sem pedido explícito na pergunta atual, mesmo que já tenha enviado fotos desses itens antes na conversa.',
-      },
+      incluir_fotos: { type: 'string', description: T.mensageria_bot_tool_foto },
     },
   }
 }
@@ -645,15 +642,12 @@ function addPhotoIntentParam(schema: LlmToolDef['parameters'], entity: SegmentDa
  * precisa varrer o conjunto de candidatos inteiro dentro do limite normal, paginar quebraria a
  * conta). Genérico: toda entidade ganha isso automaticamente, sem config nova.
  */
-function addPaginationParam(schema: LlmToolDef['parameters']): LlmToolDef['parameters'] {
+function addPaginationParam(schema: LlmToolDef['parameters'], T: BotTexts): LlmToolDef['parameters'] {
   return {
     ...schema,
     properties: {
       ...schema.properties,
-      pagina: {
-        type: 'string',
-        description: 'Número da página de resultados, começando em "1". Use "2", "3" etc. SOMENTE quando o visitante pedir explicitamente para ver mais itens além dos que você já mostrou nesta mesma busca (ex.: "mostra mais", "tem outros?"). Não informe este campo na primeira consulta.',
-      },
+      pagina: { type: 'string', description: T.mensageria_bot_tool_pagina },
     },
   }
 }
@@ -662,12 +656,14 @@ function addPaginationParam(schema: LlmToolDef['parameters']): LlmToolDef['param
 export async function getToolsForSegment(
   segmentId: string | null,
   tenantId: string,
+  clientId: string | null = null,
 ): Promise<{
   tools: LlmToolDef[]
   entities: Map<string, SegmentDataEntity>
   compareEntities: Map<string, SegmentDataEntity>
   aggregateEntities: Map<string, SegmentDataEntity>
 }> {
+  const T = await loadBotTexts(tenantId, clientId)
   const entities = await loadEntitiesForSegment(segmentId, tenantId)
   const entityMap = new Map(entities.map((e) => [`buscar_${e.entityName}`, e]))
 
@@ -686,18 +682,18 @@ export async function getToolsForSegment(
   const tools: LlmToolDef[] = [
     ...entities.map((e) => ({
       name: `buscar_${e.entityName}`,
-      description: e.description || `Consulta dados de ${e.entityName}`,
-      parameters: addPaginationParam(addPhotoIntentParam(buildParamsSchema(e.columns), e)),
+      description: e.description || fillBotText(T.mensageria_bot_tool_buscar_fallback, { entidade: e.entityName }),
+      parameters: addPaginationParam(addPhotoIntentParam(buildParamsSchema(e.columns, T), e, T), T),
     })),
     ...comparableEntities.map((e) => ({
       name: `comparar_${e.entityName}`,
-      description: `Compara/ordena os resultados de "${e.entityName}" por um ou mais campos numéricos (somados, subtraídos ou em média) e retorna só o(s) item(ns) com o MENOR ou MAIOR valor. Use quando o visitante pedir uma comparação, ranking ou seleção entre vários itens (ex.: "qual tem o menor preço somando X e Y", "qual tem mais quartos") — a conta é feita de verdade pelo sistema, NUNCA calcule isso sozinho na sua resposta.`,
-      parameters: addPhotoIntentParam(buildCompareParamsSchema(e.columns, e.identityColumn), e),
+      description: fillBotText(T.mensageria_bot_tool_comparar, { entidade: e.entityName }),
+      parameters: addPhotoIntentParam(buildCompareParamsSchema(e.columns, e.identityColumn, T), e, T),
     })),
     ...groupableEntities.map((e) => ({
       name: `agrupar_${e.entityName}`,
-      description: `Agrupa e conta os resultados de "${e.entityName}" por categoria, cobrindo TODAS as categorias reais (não uma amostra). Use SOMENTE pra perguntas exploratórias sobre QUAIS categorias existem ou QUANTOS itens há por categoria (ex.: "em quais bairros vocês têm imóveis", "quantos imóveis por bairro") — NÃO use pra ver os itens individuais de uma categoria (nesse caso use buscar_${e.entityName} com o filtro correspondente).`,
-      parameters: buildAggregateParamsSchema(e.columns),
+      description: fillBotText(T.mensageria_bot_tool_agrupar, { entidade: e.entityName, ferramenta_busca: `buscar_${e.entityName}` }),
+      parameters: buildAggregateParamsSchema(e.columns, T),
     })),
   ]
   return { tools, entities: entityMap, compareEntities: compareMap, aggregateEntities: aggregateMap }

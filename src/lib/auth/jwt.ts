@@ -227,7 +227,6 @@ export async function verifyToken(token: string): Promise<JWTPayload | null> {
     try {
       const payloadStr = arrayBufferToString(base64UrlToArrayBuffer(payloadB64))
       const p = JSON.parse(payloadStr)
-      console.log(HEADER_DEBUG + '🔍 Decoded Payload:', JSON.stringify(p))
       if (p.exp && p.exp < Math.floor(Date.now() / 1000)) {
         console.warn(HEADER_DEBUG + '❌ Token expirado (exp < now)', p.exp, Math.floor(Date.now() / 1000))
       }

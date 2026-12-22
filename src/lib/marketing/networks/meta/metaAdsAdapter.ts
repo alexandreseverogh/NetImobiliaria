@@ -1282,16 +1282,24 @@ export class MetaAdsAdapter implements AdNetworkService {
       .filter((f) => f && !ALREADY_FETCHED_META_FIELDS.has(f));
     const fields = Array.from(new Set([...baseFields, ...extraFields]));
 
-    const res = await axios.get(this.url(`${externalId}/insights`), {
-      params: {
-        fields: fields.join(','),
-        time_range:     JSON.stringify({ since: dateRange.since, until: dateRange.until }),
-        time_increment: 1,
-        ...this.auth,
-      },
-    });
+    // A Meta devolve no máximo ~25 linhas por página; com time_increment=1 a janela de 30 dias
+    // ultrapassa isso. Sem seguir paging.next, os dias mais recentes eram descartados em silêncio.
+    const rows: any[] = [];
+    let nextUrl: string | null = this.url(`${externalId}/insights`);
+    let params: Record<string, unknown> | undefined = {
+      fields: fields.join(','),
+      time_range:     JSON.stringify({ since: dateRange.since, until: dateRange.until }),
+      time_increment: 1,
+      limit: 500,
+      ...this.auth,
+    };
+    while (nextUrl) {
+      const res: any = await axios.get(nextUrl, { params });
+      rows.push(...(res.data.data || []));
+      nextUrl = res.data.paging?.next || null;
+      params = undefined; // a URL de paginação já traz todos os parâmetros
+    }
 
-    const rows = res.data.data || [];
     assertMetaInsightsRows(rows); // FASE 19.5 — nunca deixar linha malformada virar "0" mentiroso
 
     return rows.map((row: any) => {

@@ -8,9 +8,10 @@
  */
 import pool from '@/lib/database/connection'
 import { publishMensageriaEvent } from '@/lib/mensageria/realtime'
+import { recordIngestLatency } from '@/lib/mensageria/metrics'
 import { autoAssignConversation } from '@/lib/mensageria/autoAssign'
 import { attachSlaPolicy, checkFirstResponseBreach } from '@/lib/mensageria/sla'
-import { maybeRunBot } from '@/lib/mensageria/botAdapter'
+import { enqueueJob } from '@/lib/mensageria/jobs'
 import { touchPendencyByContact } from '@/lib/crm/pendencia/pendencyState'
 import { recomputeConversationBola } from '@/lib/mensageria/pendency'
 
@@ -43,6 +44,9 @@ export interface IngestMessageInput {
   occurredAt?: Date | null           // horário real da mensagem no provider (ex.: messageTimestamp do WhatsApp). Ausente = agora.
   isPrivate?: boolean
   botContext?: string | null         // hint textual pro bot NESTE turno (ex.: contexto de página do widget público) — nunca vira mensagem visível, só é lido pelo LLM
+  /** Chamador interativo (widget, teste do admin) que devolve a conversa logo depois: aguarda o bot
+   *  responder. Webhook e demais caminhos assíncronos deixam o default (false) e não bloqueiam. */
+  awaitBot?: boolean
 }
 
 export interface IngestResult {
@@ -153,7 +157,17 @@ async function findOrCreateConversation(
  * Ingestão idempotente: se externalId já foi processado para este tenant, retorna
  * o resultado existente sem duplicar (mensagens reenviadas pelo provider, ex. Evolution).
  */
+/** Mede a latência de cada ingestão (E1) sem alterar o resultado nem os erros. */
 export async function ingestMessage(input: IngestMessageInput): Promise<IngestResult> {
+  const started = Date.now()
+  try {
+    return await ingestMessageCore(input)
+  } finally {
+    recordIngestLatency(Date.now() - started)
+  }
+}
+
+async function ingestMessageCore(input: IngestMessageInput): Promise<IngestResult> {
   const { tenantId, clientId = null, inboxId, contact, direction, senderType, senderId, content,
           contentType = 'text', attachments = [], externalId = null, isPrivate = false, botContext = null } = input
   // Horário da mensagem: o do provider quando informado (reentregas do WhatsApp chegam horas
@@ -255,10 +269,10 @@ export async function ingestMessage(input: IngestMessageInput): Promise<IngestRe
   // Bot (M4.1/M4.2): só reage a mensagem inbound de contato — a resposta dele reentra em
   // ingestMessage() como outbound/bot, então nunca recursa infinitamente. Best-effort: uma
   // falha do bot nunca deve derrubar a ingestão da mensagem original do contato.
+  // E2 (docs/PLANO_MENSAGERIA_ESCALA.md): o bot (LLM, lento) sai da ingestão e vira job na fila.
+  // Enfileirar é barato; a drenagem roda em segundo plano e serializa por conversa.
   if (direction === 'inbound' && senderType === 'contact') {
-    await maybeRunBot(conversationId, tenantId, botContext).catch((err) => {
-      console.error('[mensageria/ingest] falha ao rodar o bot:', err)
-    })
+    await enqueueJob({ tenantId, conversationId, type: 'bot_reply', payload: { botContext }, awaitCompletion: input.awaitBot === true })
   }
 
   return { contactId, conversationId, messageId, isNewContact, isNewConversation }
