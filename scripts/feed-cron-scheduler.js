@@ -397,6 +397,32 @@ scheduleJob('business', '* * * * *', async () => {
 });
 
 // Mensageria — fila de jobs (E2 de docs/PLANO_MENSAGERIA_ESCALA.md): rede de segurança a cada minuto.
+// E6 — alarmes da fila (webhook parado, jobs falhando, envio preso). A cada 5 min.
+scheduleJob('business', '*/5 * * * *', async () => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/cron/mensageria/alerts-check`, {
+      method: 'POST',
+      headers: { 'x-cron-secret': CRON_SECRET, 'Content-Type': 'application/json' },
+    });
+    if (!response.ok) console.error(`❌ [mensageria-alerts] Erro (${response.status})`);
+  } catch (error) {
+    console.error('❌ [mensageria-alerts] Erro de conexão:', error.message);
+  }
+}, { scheduled: true, timezone: 'America/Sao_Paulo' });
+
+// E4/decisão 4 — retenção: remove eventos e jobs já processados com mais de 30 dias. Diário, 04:30.
+scheduleJob('business', '30 4 * * *', async () => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/cron/mensageria/housekeeping`, {
+      method: 'POST',
+      headers: { 'x-cron-secret': CRON_SECRET, 'Content-Type': 'application/json' },
+    });
+    if (!response.ok) console.error(`❌ [mensageria-housekeeping] Erro (${response.status})`);
+  } catch (error) {
+    console.error('❌ [mensageria-housekeeping] Erro de conexão:', error.message);
+  }
+}, { scheduled: true, timezone: 'America/Sao_Paulo' });
+
 // A drenagem imediata roda logo após cada enfileiramento; este cron cobre o que sobrar.
 scheduleJob('business', '* * * * *', async () => {
   try {

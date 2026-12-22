@@ -1,7 +1,7 @@
 import { hasMensageriaModule } from '@/lib/crm/leadTimeline'
 import { NextRequest } from 'next/server'
 import { getTokenPayload } from '@/lib/auth/jwt-node'
-import { subscribeMensageriaEvents } from '@/lib/mensageria/realtime'
+import { subscribeMensageriaEvents, acquireSseSlot, releaseSseSlot } from '@/lib/mensageria/realtime'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,6 +22,11 @@ export async function GET(request: NextRequest) {
   if (!payload.is_system_role && !(await hasMensageriaModule(payload.tenantId))) return new Response('Módulo Mensageria não contratado', { status: 403 })
 
   const tenantId = payload.tenantId
+  const userId = String(payload.userId ?? 'anon')
+  // E5: limite de conexões por tenant e por usuário. Acima disso, 429 (o EventSource tenta de novo).
+  if (!acquireSseSlot(tenantId, userId)) return new Response('Muitas conexões de tempo real abertas', { status: 429 })
+  let slotReleased = false
+  const release = () => { if (!slotReleased) { slotReleased = true; releaseSseSlot(tenantId, userId) } }
   const encoder = new TextEncoder()
 
   const stream = new ReadableStream({
@@ -41,7 +46,8 @@ export async function GET(request: NextRequest) {
 
       request.signal.addEventListener('abort', () => {
         clearInterval(heartbeat)
-        subscriber?.disconnect()
+        subscriber?.unsubscribe()
+        release()
         try { controller.close() } catch { /* já fechado */ }
       })
     },

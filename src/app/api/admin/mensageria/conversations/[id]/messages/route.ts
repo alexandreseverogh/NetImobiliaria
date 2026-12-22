@@ -3,7 +3,7 @@ import pool from '@/lib/database/connection'
 import { getTokenPayload } from '@/lib/auth/jwt-node'
 import { createHash } from 'crypto'
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB, attachmentTooLargeMessage } from '@/lib/mensageria/attachmentLimits'
-import { sendWhatsAppMessage, sendWhatsAppMedia, sendWhatsAppAudio } from '@/lib/mensageria/channels/dispatch'
+import { enqueueOutbound, type OutboundSpec } from '@/lib/mensageria/outbound'
 import { uploadToS3 } from '@/lib/storage/s3-client'
 import { publishMensageriaEvent } from '@/lib/mensageria/realtime'
 import { checkFirstResponseBreach } from '@/lib/mensageria/sla'
@@ -144,8 +144,9 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     console.error('[mensageria/messages] falha ao atualizar bola da conversa:', err)
   })
 
-  // 2. Envio real pelo canal (pulado para notas internas)
-  let sendResult: { ok: boolean; externalId?: string; error?: string } = { ok: true }
+  // 2. Envio real pelo canal (pulado para notas internas). E3: vai pela fila com limite de taxa;
+  // o status sai como 'pending' e o job atualiza para sent/failed.
+  let sendResult: { ok: boolean; queued?: boolean; error?: string } = { ok: true, queued: false }
   if (!isPrivate && conv.channel_type === 'whatsapp') {
     // Assinatura do atendente: o contato vê quem o atende. Só o texto ENVIADO leva o nome;
     // a mensagem gravada e exibida na Caixa de Entrada continua exatamente como foi digitada.
@@ -154,28 +155,25 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       [payload.userId],
     )
     const agentName = agentRows[0]?.nome?.trim()
+    let spec: OutboundSpec
     if (attachment && attachKind === 'audio') {
       // Áudio vai como nota de voz; não há legenda nesse tipo, então o texto (se houver) segue à parte.
-      sendResult = await sendWhatsAppAudio(conv.provider, conv.config, conv.phone, attachment.url, params.id)
+      spec = { mode: 'audio', url: attachment.url }
     } else if (attachment && attachKind) {
       const caption = content ? (agentName ? `${agentName}: ${content}` : content) : (agentName ?? undefined)
-      sendResult = await sendWhatsAppMedia(
-        conv.provider, conv.config, conv.phone, attachment.url, caption, params.id,
-        { kind: attachKind === 'document' ? 'document' : 'image', fileName: attachment.name, mimetype: attachment.mimetype },
-      )
+      spec = {
+        mode: 'media',
+        url: attachment.url,
+        caption,
+        kind: attachKind === 'document' ? 'document' : 'image',
+        fileName: attachment.name,
+        mimetype: attachment.mimetype,
+      }
     } else {
-      const textToSend = agentName ? `${agentName}: ${content}` : content
-      sendResult = await sendWhatsAppMessage(conv.provider, conv.config, conv.phone, textToSend, params.id)
+      spec = { mode: 'text', text: agentName ? `${agentName}: ${content}` : content }
     }
-    if (!sendResult.ok) {
-      console.error(`[mensageria/messages] falha de envio (${attachKind ?? 'texto'}, msg ${messageId}):`, sendResult.error)
-    }
-    await pool.query(
-      `UPDATE mensageria.messages
-          SET delivery_status = $1, external_id = COALESCE($2, external_id)
-        WHERE id = $3`,
-      [sendResult.ok ? 'sent' : 'failed', sendResult.externalId ?? null, messageId],
-    )
+    await enqueueOutbound({ tenantId: payload.tenantId, conversationId: params.id, messageId, spec })
+    sendResult = { ok: true, queued: true }
   }
 
   publishMensageriaEvent(payload.tenantId, {

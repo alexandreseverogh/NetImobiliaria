@@ -13,11 +13,12 @@
  */
 import pool from '@/lib/database/connection'
 import { maybeRunBot } from '@/lib/mensageria/botAdapter'
+import { executeOutbound, isOutboundDeferred } from '@/lib/mensageria/outbound'
 
 const MAX_ATTEMPTS = 5
 const LOCK_TIMEOUT_MIN = 5
 
-export type MensageriaJobType = 'bot_reply'
+export type MensageriaJobType = 'bot_reply' | 'send_outbound'
 
 interface BotReplyPayload {
   botContext?: string | null
@@ -100,6 +101,10 @@ async function claimJobs(batch: number): Promise<ClaimedJob[]> {
 }
 
 async function runJob(job: ClaimedJob): Promise<void> {
+  if (job.type === 'send_outbound') {
+    await executeOutbound(job as any)
+    return
+  }
   if (job.type === 'bot_reply') {
     if (!job.conversation_id) throw new Error('bot_reply sem conversation_id')
     await maybeRunBot(job.conversation_id, job.tenant_id, job.payload?.botContext ?? null)
@@ -138,6 +143,18 @@ export async function drainJobs({ batch = 20 }: { batch?: number } = {}): Promis
       )
       result.done++
     } catch (err: any) {
+      // Limite de envio estourado: reagenda para o próximo minuto SEM gastar tentativa.
+      if (isOutboundDeferred(err)) {
+        await pool.query(
+          `UPDATE mensageria.jobs
+              SET status = 'pending', locked_at = NULL, attempts = attempts - 1,
+                  run_after = now() + interval '60 seconds'
+            WHERE id = $1`,
+          [job.id],
+        )
+        result.retry++
+        continue
+      }
       const message = String(err?.message || err)
       console.error(`[mensageria/jobs] job ${job.id} (${job.type}) falhou (tentativa ${job.attempts}):`, message)
       if (job.attempts >= MAX_ATTEMPTS) {

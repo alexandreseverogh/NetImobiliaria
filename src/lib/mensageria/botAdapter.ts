@@ -16,7 +16,8 @@ import type { LlmClient, LlmMessage, LlmToolDef } from '@/lib/marketing/services
 import { getToolsForSegment, resolveEntity, compareEntity, aggregateEntity, type SegmentDataEntity } from '@/lib/mensageria/tools/genericResolver'
 import { hasKnowledgeBase, searchKnowledge } from '@/lib/mensageria/tools/knowledgeBase'
 import { ingestMessage } from '@/lib/mensageria/ingest'
-import { sendWhatsAppMessage, sendWhatsAppMedia, type WhatsAppSendConfig } from '@/lib/mensageria/channels/dispatch'
+import type { WhatsAppSendConfig } from '@/lib/mensageria/channels/dispatch'
+import { enqueueOutbound, type OutboundSpec } from '@/lib/mensageria/outbound'
 import { logAiAtividade } from '@/lib/crm/atividades/logAiAtividade'
 import { hasMensageriaModule } from '@/lib/crm/leadTimeline'
 
@@ -493,23 +494,21 @@ async function deliverIfWhatsApp(
   phone: string | null,
   payload: { kind: 'text'; text: string } | { kind: 'image'; url: string },
 ): Promise<void> {
+  // E3: o envio real não acontece aqui. A mensagem fica pendente e o job envia respeitando o
+  // limite de taxa da instância. provider/config/phone são relidos pelo job (segredos fora da fila).
   if (!messageId || channelType !== 'whatsapp' || !config || !phone) return
   try {
-    const { rows: convRows } = await pool.query(
-      `SELECT conversation_id FROM ${SCHEMA}.messages WHERE id = $1`,
+    const { rows } = await pool.query(
+      `SELECT tenant_id, conversation_id FROM ${SCHEMA}.messages WHERE id = $1`,
       [messageId],
     )
-    const conversationId: string | null = convRows[0]?.conversation_id ?? null
-    const result = payload.kind === 'text'
-      ? await sendWhatsAppMessage(provider, config, phone, payload.text, conversationId)
-      : await sendWhatsAppMedia(provider, config, phone, payload.url, undefined, conversationId)
-    await pool.query(
-      `UPDATE ${SCHEMA}.messages SET delivery_status = $1, external_id = COALESCE($2, external_id) WHERE id = $3`,
-      [result.ok ? 'sent' : 'failed', result.externalId ?? null, messageId],
-    )
-    if (!result.ok) console.error('[mensageria/botAdapter] falha no envio real Evolution:', result.error)
+    if (!rows[0]) return
+    const spec: OutboundSpec = payload.kind === 'text'
+      ? { mode: 'text', text: payload.text }
+      : { mode: 'media', url: payload.url }
+    await enqueueOutbound({ tenantId: rows[0].tenant_id, conversationId: rows[0].conversation_id, messageId, spec })
   } catch (err) {
-    console.error('[mensageria/botAdapter] exceção no envio real Evolution:', err)
+    console.error('[mensageria/botAdapter] falha ao enfileirar envio:', err)
   }
 }
 

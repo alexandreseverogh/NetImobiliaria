@@ -1,17 +1,6 @@
 # Plano de Escala do Mensageria — suportar milhares de mensagens sem colapsar a aplicação
 
-> **Status:** E1 (medição) e E2 (bot fora da ingestão) implementadas em 2026-12-22, validadas
-> localmente com dados de teste. Caminho do widget público validado de ponta a ponta com resposta
-> real do bot (2026-12-22). Pendente de validação com tráfego real. E3 a E6 não iniciadas.
->
-> **Decisões tomadas na E2:** drenagem imediata após cada enfileiramento + cron de 1 minuto de
-> segurança (7.3). Jobs `done` são mantidos 30 dias, com limpeza na E4 (7.4). Chamadores
-> interativos (widget público e teste do admin) aguardam a resposta do bot na mesma requisição
-> (`awaitBot`), porque o widget não faz polling.
-> **Base:** leitura do código real em 2026-12-22 (`src/lib/mensageria/ingest.ts`,
-> `src/lib/mensageria/webhookInbox.ts`, `src/lib/mensageria/realtime.ts`,
-> `src/app/api/public/evolution/webhook/route.ts`, `src/lib/database/connection.ts`).
-> Complementa `docs/PLANO_MENSAGERIA.md` (funcional) e `docs/PLANEJAMENTO_ESCALABILIDADE_SEGURANCA.md` (infra geral).
+> **Status:** E1 (medição), E2 (bot fora da ingestão), E3 (envio pela fila com limite por minuto), E5 (uma conexão Redis de tempo real por processo) e E6 (alarmes e retenção de 30 dias) implementadas em 2026-12-22 e testadas (ver `scripts/load/escala-integracao.ts`). E4 (particionar `messages`) segue adiada, como decidido: só faz sentido com volume.
 
 ---
 
