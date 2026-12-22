@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import LeadFormKeySection from './LeadFormKeySection';
 import { useRouter } from 'next/navigation';
 import {
   ArrowPathIcon,
@@ -228,6 +229,7 @@ export default function GoogleAdsConfigPage() {
           </button>
         </div>
       </form>
+      <LeadFormKeySection />
     </div>
   );
 }
