@@ -398,6 +398,22 @@ export async function getLlmClient(tenantId?: string | null, clientId?: string |
       // segmento não resolvido — segue pro fallback global de sempre
     }
   }
+  // Último nível da cascata: linha GLOBAL do Master (tenant_id IS NULL e segment_id IS NULL).
+  // Sem isso, tenant/cliente sem config própria e sem default de segmento caíam no padrão
+  // 'anthropic' sem chave, mesmo com a chave global configurada — erro real em produção
+  // ("Nenhuma API Key configurada para o provider anthropic") para o tenant Artemis9.
+  if (!cfg) {
+    try {
+      const res = await getPool().query(
+        `SELECT "llmProvider", "llmModel", "llmApiKey"
+         FROM campanhasmarketingdigital."Settings"
+         WHERE tenant_id IS NULL AND segment_id IS NULL LIMIT 1`
+      );
+      cfg = res.rows[0] || null;
+    } catch {
+      // sem linha global — segue e cai no erro explícito abaixo
+    }
+  }
   if (cfg?.llmProvider) provider = cfg.llmProvider;
   if (cfg?.llmModel)    model    = cfg.llmModel;
   if (cfg?.llmApiKey)   apiKey   = cfg.llmApiKey;
