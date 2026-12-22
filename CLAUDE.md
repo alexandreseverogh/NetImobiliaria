@@ -588,7 +588,7 @@ mecanismos legítimos — nunca adicionar um 3º sem revisar esta seção primei
    - `CRON_GROUP` ausente = `all` (todos os jobs num processo; uso de desenvolvimento).
    Chama rotas HTTP via
    `fetch` com header `x-cron-secret`, contra `prod_app`/`staging_app` (endereço interno do
-   Docker network). 14 jobs hoje: feed-sync (diário 03h), transbordo (5/5min), audit-monthly
+   Docker network). 16 jobs hoje (+ mensageria-jobs-drain 1/min, mensageria-alerts 5/5min e mensageria-housekeeping diário 04h30, escala E3–E6): feed-sync (diário 03h), transbordo (5/5min), audit-monthly
    (1º dia do mês), audit-weekly (domingo), realloc-measure (diário 07h), organic-publish
    (5/5min), mensageria/sla-check (5/5min), crm/agentes-scan (5/5min), crm/score-recalibration
    (diário 04h), crm/pendencia-reconciliar (diário 03h30), network-healthcheck (hora em hora,

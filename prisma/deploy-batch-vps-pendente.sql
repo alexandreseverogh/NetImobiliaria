@@ -1225,4 +1225,10 @@ SELECT v.k, v.t, v.c, v.vars, true, NOW(), NOW()
  WHERE NOT EXISTS (SELECT 1 FROM public.system_prompt_templates p WHERE p.template_key = v.k AND p.segment_id IS NULL AND p.tenant_id IS NULL AND p.client_id IS NULL);
 
 
+-- Escala E3: limite de envio por minuto por tenant
+-- E3 (docs/PLANO_MENSAGERIA_ESCALA.md): limite de envio por minuto por instância/número.
+-- Padrão 20 msg/min, ajustável por tenant. Idempotente.
+ALTER TABLE public.tenants
+  ADD COLUMN IF NOT EXISTS mensageria_send_limit_per_min INTEGER NOT NULL DEFAULT 20;
+
 COMMIT;
